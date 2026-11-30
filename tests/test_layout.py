@@ -15,14 +15,22 @@ class ToolkitLayout(unittest.TestCase):
   expected=ROOT/'components/nvidia-bar1-p2p'
   if not expected.is_dir():expected=ROOT.parent/'nvidia-bar1-p2p'
   self.assertEqual(source.BAR1,expected)
-  self.assertEqual(source.digest(source.BAR1/'patches/full-bar1-p2p.patch'),source.META['p2p_sha256'])
-  self.assertEqual(source.digest(source.BAR1/'patches/dynamic-bar1-p2p.patch'),source.META['dynamic_p2p_sha256'])
+  sets=source.patch_sets()
+  self.assertIn(source.DRIVER,sets)
+  for spec in sets.values():
+   for item in spec['patches']:
+    self.assertEqual(source.digest(source.patch_path(item)),item['sha256'])
  def test_exported_toolkit_imports_and_cli_without_source_siblings(self):
   with tempfile.TemporaryDirectory() as tmp:
    destination=Path(tmp)/'toolkit'
    package.export_toolkit(destination)
    self.assertTrue((destination/'nvidia-bar1-p2p/patches/full-bar1-p2p.patch').is_file())
    self.assertTrue((destination/'nvidia-bar1-p2p/patches/dynamic-bar1-p2p.patch').is_file())
+   self.assertTrue((destination/'nvidia-bar1-p2p/patches/full-bar1-p2p-620.70.06.patch').is_file())
+   self.assertTrue((destination/'nvidia-bar1-p2p/patches/dynamic-bar1-p2p-620.70.06.patch').is_file())
+   self.assertTrue((destination/'nvidia-bar1-p2p/patches/full-bar1-p2p-620.70.10.patch').is_file())
+   self.assertTrue((destination/'nvidia-bar1-p2p/patches/dynamic-bar1-p2p-620.70.10.patch').is_file())
+   self.assertTrue((destination/'nvidia-open-suite/patch-sets.json').is_file())
    self.assertTrue((destination/'nvidia-bar1-p2p/tests/dynamic_uvm_fixture.c').is_file())
    self.assertFalse((destination/'nvidia-open-suite/components').exists())
    self.assertFalse((destination/'nvidia-open-suite/tests/hardware').exists())
@@ -35,7 +43,7 @@ class ToolkitLayout(unittest.TestCase):
    self.assertFalse((destination/'nvidia-bar1-p2p/packaging').exists())
    self.assertFalse((destination/'nvidia-bar1-p2p/tools/build_deb.py').exists())
    helper=destination/'nvidia-open-suite/tools/source.py'
-   code="import importlib.util;from pathlib import Path;p=Path(__import__('sys').argv[1]);s=importlib.util.spec_from_file_location('exported',p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);assert m.BAR1==p.parents[2]/'nvidia-bar1-p2p';assert m.digest(m.BAR1/'patches/full-bar1-p2p.patch')==m.META['p2p_sha256']"
+   code="import importlib.util;from pathlib import Path;p=Path(__import__('sys').argv[1]);s=importlib.util.spec_from_file_location('exported',p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);assert m.BAR1==p.parents[2]/'nvidia-bar1-p2p';item=m.patch_set(m.DRIVER)['patches'][0];assert m.digest(m.patch_path(item))==item['sha256']"
    subprocess.run([sys.executable,'-c',code,str(helper)],check=True,capture_output=True,text=True)
    subprocess.run([sys.executable,'-B','-m','unittest','discover','-s',str(destination/'nvidia-open-suite/tests'),'-p','test_layout.py'],check=True,capture_output=True,text=True,env=dict(__import__('os').environ,SUITE_EXPORTED_TEST='1')) if not __import__('os').environ.get('SUITE_EXPORTED_TEST') else None
    subprocess.run([sys.executable,str(destination/'nvidia-open-suite/bin/nvidia-open-suite'),'--help'],check=True,capture_output=True,text=True)

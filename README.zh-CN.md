@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**发行版验证范围：目前仅在 Debian 13 上测试过。其他发行版（包括 Ubuntu）尚未验证。
+**发行版验证范围：Suite 打包与真实 DKMS 构建已在 Debian 13 和 Ubuntu 24.04 上按各自最新内核 headers 验证；Ubuntu 的 APT 事务会替换 `nvidia-dkms-open` 并保留 `nvidia-driver-open`。620.70.06 与 620.70.10 作为两个独立版本同时支持。full BAR1 的实机结果来自 620.70.06 构建（A100 主机）；620.70.10 是上游补丁级更新，补丁集相同，但尚未在该主机上重跑。
 
 集成 NVIDIA open 驱动的 CMP 解锁与 PCIe P2P。项目统一在 `main` 维护，使用 Suite 自有版本号（当前 **2.1.0**），未来发行标签采用 `v<Suite版本>`。历史驱动基线分支及标签保留为归档，不再作为并行开发分支。
 
@@ -13,12 +13,14 @@
 | NVIDIA open 版本 | Suite 版本 | 状态 | 发行版验证 |
 | --- | --- | --- | --- |
 | 610.43.02 | 2.1.0 | 支持；RTX 30/40 动态小 BAR1 仍为预览 | 仅 Debian 13 |
+| 620.70.06 | 2.1.0 | 支持；仅 full 与 dynamic BAR1（CMP 解锁仍限 610.43.02） | Debian 13 与 Ubuntu 24.04 打包及真实 DKMS 构建；Ubuntu 24.04 提供者替换及 A100 full BAR1 实机 |
+| 620.70.10 | 2.1.0 | 支持；仅 full 与 dynamic BAR1（CMP 解锁仍限 610.43.02） | Debian 13 与 Ubuntu 24.04 打包及真实 DKMS 构建；上游补丁级更新，未重跑 A100 实机 |
 
-`supported-drivers.json` 是驱动配置的唯一来源，统一维护版本键、默认选择、源码时间戳和默认发行版修订号。准备阶段据此生成 DKMS 配置及模块检查脚本，CMP 适配器和打包器共享相同元数据。`manifest.json` 仅保留 Suite 与补丁完整性信息，不再重复定义 NVIDIA 版本；第三方上游文件保持原样。
+`supported-drivers.json` 是驱动白名单与元数据的唯一来源，统一维护版本键、默认选择、源码时间戳和默认发行版修订号。补丁顺序、逐补丁 SHA256、CMP 是否可用以及源码检查项由 [`patch-sets.json`](patch-sets.json) 按驱动版本选择。准备阶段据此生成 DKMS 配置及模块检查脚本，CMP 适配器和打包器共享相同元数据。`manifest.json` 仅保留 Suite 与 CMP 的完整性信息，不再重复定义 NVIDIA 版本；第三方上游文件保持原样。
 
-其他版本直接拒绝。新增版本需要适配并验证源码及补丁配置，不能仅添加版本号。DKMS 对内核更新的自动构建不代表支持新的 NVIDIA 驱动版本。
+其他版本直接拒绝。新增版本需要在 `patch-sets.json` 中提供已审阅的补丁集并适配源码检查，不能仅添加版本号。DKMS 对内核更新的自动构建不代表支持新的 NVIDIA 驱动版本。
 
-Suite 与 NVIDIA 分别编号。DKMS 版本为 `2.1.0+nvidia.610.43.02`，deb 版本以 `1:2.1.0+nvidia.610.43.02` 开头。Debian epoch `1:` 用于保证从旧的 NVIDIA 版本优先编号方式正常升级，不属于 Suite 版本或归档文件名。原驱动提供者的版本依赖仍使用 NVIDIA 发行版包版本。
+Suite 与 NVIDIA 分别编号。DKMS 版本为 `2.1.0+nvidia.610.43.02`，通用 deb 版本以 `1:2.1.0+nvidia.610.43.02` 开头，包含打包修订号和源码哈希，在 Debian 与 Ubuntu 上完全相同。Debian epoch `1:` 用于保证从旧的 NVIDIA 版本优先编号方式正常升级，不属于 Suite 版本或归档文件名。原驱动提供者的版本依赖使用固化的 NVIDIA 发行版包版本。
 
 面向 Debian/Ubuntu amd64 和由包管理器/DKMS 管理的 NVIDIA open 驱动；PF BAR Recover、PCI ACS Scope 均不是安装依赖。
 
@@ -36,23 +38,33 @@ cd nvidia-open-suite
 在本仓库目录执行。先生成 DKMS deb，再由 APT 安装并替换原驱动包；工作目录必须尚不存在。
 
 ```bash
-# 默认读取本机已安装的 open DKMS 驱动版本和发行版包版本
+# 默认读取本机已安装的 open DKMS 驱动版本；包元数据固化在 supported-drivers.json
 ./bin/nvidia-open-suite prepare --work /var/tmp/nvidia-suite-build-01
 sudo apt install /var/tmp/nvidia-suite-build-01/packages/nvidia-open-suite-dkms_*.deb
 ```
 
-构建机没有 NVIDIA 驱动时，显式指定版本；当前只接受已适配的 610.43.02：
+构建机没有 NVIDIA 驱动时，显式指定受支持的驱动版本；提供者与固件元数据已在仓库中固化，构建过程不查询本机包：
 
 ```bash
 ./bin/nvidia-open-suite prepare --driver-version 610.43.02 \
-  --provide-version nvidia-kernel-open-dkms=610.43.02-1 \
-  --firmware-package firmware-nvidia-gsp=610.43.02-1 \
-  --work /var/tmp/nvidia-suite-build-02
+  --work /var/tmp/nvidia-suite-build-610
+./bin/nvidia-open-suite prepare --driver-version 620.70.06 \
+  --work /var/tmp/nvidia-suite-build-620.70.06
+./bin/nvidia-open-suite prepare --driver-version 620.70.10 \
+  --work /var/tmp/nvidia-suite-build-620.70.10
 ```
 
-默认本机构建通过 `dpkg-query` 分别读取已安装的 `nvidia-kernel-open-dkms` 和 `firmware-nvidia-gsp` 的完整版本（含 epoch、发行版修订号），不要求两者相同。显式参数优先。使用 `--driver-version` 跨系统构建时，必须同时指定 `--provide-version nvidia-kernel-open-dkms=VERSION` 和 `--firmware-package PACKAGE=VERSION`，不会读取构建机包版本。原包未安装（包括已被 Suite 替代）时须显式指定，不能猜测版本。
+每次构建生成一个同时适用于 Debian 与 Ubuntu 的通用 deb。`supported-drivers.json` 固化了 NVIDIA CUDA 仓库中每个受支持驱动与发行版组合（`debian13` 与 `ubuntu2404`）的官方包名和精确版本：
 
-`--provide-version` 仅接受当前替代目标 `nvidia-kernel-open-dkms` 的完整版本。
+| 驱动 | Debian 提供者 / 固件 | Ubuntu 提供者 / 固件 |
+| --- | --- | --- |
+| 610.43.02 | `nvidia-kernel-open-dkms (= 610.43.02-1)` / `firmware-nvidia-gsp (= 610.43.02-1)` | `nvidia-dkms-open (= 610.43.02-1ubuntu1)` / `nvidia-firmware (= 610.43.02-1ubuntu1)` |
+| 620.70.06 | `nvidia-kernel-open-dkms (= 620.70.06-1)` / `firmware-nvidia-gsp (= 620.70.06-1)` | `nvidia-dkms-open (= 620.70.06-1ubuntu1)` / `nvidia-firmware (= 620.70.06-1ubuntu1)` |
+| 620.70.10 | `nvidia-kernel-open-dkms (= 620.70.10-1)` / `firmware-nvidia-gsp (= 620.70.10-1)` | `nvidia-dkms-open (= 620.70.10-1ubuntu1)` / `nvidia-firmware (= 620.70.10-1ubuntu1)` |
+
+主包把全部固化提供者声明为带版本的 `Provides`，`Conflicts` 同时覆盖两个发行版的 open 与 proprietary 提供者包名，固件依赖按发行版给出精确版本备选（`|`）。prepare 和打包阶段都不读取 `dpkg-query` 或 `/etc/os-release`。固化版本是快照：仓库发布新版本后，需先更新 `supported-drivers.json`；prepare 会记录其哈希 `driver_registry_sha256`，注册表变化会在打包前被检测到。
+
+已安装的官方提供者版本与固化版本一致时，可被干净替换，并保留依赖该精确名称和版本的元包；同一个 deb 服务两个发行版，但各自匹配不同的固化提供者身份。
 
 ### 驱动源码获取
 
@@ -79,7 +91,7 @@ Suite Git 仓库和发行源码归档仅包含集成代码、补丁和固定版�
 
 主包不再提供 enable/disable、boot 或 p2p 子命令，不提供自有 initramfs hook。默认 P2P 开关位于 `/etc/modprobe.d/nvidia-open-suite.conf`，作为 dpkg conffile 管理；升级保留用户修改。当前已加载模块不被主动切换。驱动进入 initramfs 与模块加载遵循发行版现有机制；更改 modprobe 配置后，按需执行 `update-initramfs -u -k all`。
 
-`Provides: nvidia-kernel-open-dkms (= 610.43.02-1)` 可以满足依赖该精确版本的元包；仅声明上游 `610.43.02` 不等同于发行版 `610.43.02-1`。`Conflicts` 表示不能与原包共存，`Replaces` 声明包替换关系；APT 负责事务，不由套件启用命令卸载原驱动。
+带版本的 `Provides` 可以满足依赖该精确版本的元包；仅声明上游 `610.43.02` 不等同于发行版 `610.43.02-1`。主包同时以固化版本声明 Debian 的 `nvidia-kernel-open-dkms` 与 Ubuntu 的 `nvidia-dkms-open`，因此同一个 deb 可替换任一发行版的官方包。`Conflicts` 同时阻止两个发行版的其他 open/proprietary 提供者共存，`Replaces` 声明对所提供的包名的替换关系；APT 负责事务，不由套件启用命令卸载原驱动。
 
 这些声明只作用于包管理，**不会清理手工 dkms add 注册**。安装前归属检查拒绝未受管的同名文件和 DKMS 源码；手工注册或残留需由管理员审阅迁移。可选安装入口同样只处理包管理的提供者：
 
@@ -87,7 +99,7 @@ Suite Git 仓库和发行源码归档仅包含集成代码、补丁和固定版�
 sudo ./bin/nvidia-open-suite install --work /var/tmp/nvidia-suite-install-01
 ```
 
-它包含 prepare 和 APT 安装，核验受包管理的原 open DKMS 提供者；只由 APT 移除声明冲突的受管包，不清理手工注册或自行回滚源码。`install --driver-version` 仍不绕过当前主机检查。`--kernel` 仅选择检查哪个已安装原 DKMS ABI，不用于指定 DKMS deb 的运行内核；显式版本 prepare 不接受它。
+它包含 prepare 和 APT 安装，核验受包管理的原 open DKMS 提供者；只由 APT 移除声明冲突的受管包，不清理手工注册或自行回滚源码。`install --driver-version` 仍不绕过当前主机检查；同一个 deb 在 Debian 与 Ubuntu 上均可使用，`install` 仍会拒绝未受管或存在多个候选的 DKMS 注册。`--kernel` 仅选择检查哪个已安装原 DKMS ABI，不用于指定 DKMS deb 的运行内核；显式版本 prepare 不接受它。
 
 APT 安装不会由 Suite 热重载 NVIDIA 或重启。磁盘模块与当前已加载模块可以暂时不同，切换在维护窗口安排。原第三方包自身的维护脚本属于其包行为；本机原包的 prerm 执行 dkms remove，主包不额外实现一套接管脚本。
 
@@ -98,12 +110,13 @@ CMP 补丁随新模块在匹配设备后续初始化时生效；P2P 默认允许
 
 | 功能 | 范围 |
 | --- | --- |
-| cmpunlocker | 固定上游 commit 的原样脚本、constants.yaml 与 14 项原样补丁；按 CMP `10de:20c2` / `10de:2082` 选择 64GB/40GB profile，不按当前机器库存固化 |
-| PCIe P2P | 不按 A100 型号限定；公共静态 BAR1 路径两端均开启、BAR1 ≥ 完整 FB 地址空间、静态映射成功、非 MIG/VF，并保留原生 NVLink 优先级 |
+| cmpunlocker | 仅 610.43.02 profile；固定上游 commit 的原样脚本、constants.yaml 与 14 项原样补丁；按 CMP `10de:20c2` / `10de:2082` 选择 64GB/40GB profile，不按当前机器库存固化 |
+| Full BAR1 PCIe P2P | 610.43.02、620.70.06 与 620.70.10；公共静态 BAR1 路径两端均开启、BAR1 ≥ 完整 FB 地址空间、静态映射成功、非 MIG/VF，并保留原生 NVLink 优先级 |
+| Dynamic 小 BAR1 PCIe P2P | 610.43.02、620.70.06 与 620.70.10 构建均包含该补丁；默认关闭；RTX 30/40 仍无实机验证 |
 
 P2P 启用不会伪造硬件兼容性；小 BAR1、MIG/VF 等不合格设备保持受保护。CMP 补丁含固件引导、寄存器与显存几何修改，不修改 GPU Flash。**其中 ECC reporting 会合成/覆盖状态，显示 enabled/scrubComplete 或 infoROM 版本不能证明真实 ECC 正确性或健康状态。**
 
-prepare 直接执行上游 driver/build.sh 的 prepare-only 工作副本；不执行上游 install.sh。安装默认启用 Gen2 开机 retrain 服务，但不在当前会话启动；不配置 IOMMU、ACS、VFIO、PCI reset、直通或驱动热重载。驱动内 CMP Gen2 retrain 仍属于固定补丁集，会在相应设备初始化时执行。
+610.43.02 profile 的 prepare 直接执行上游 driver/build.sh 的 prepare-only 工作副本，不执行上游 install.sh，安装默认启用 Gen2 开机 retrain 服务但不在当前会话启动；620 profiles 跳过 cmpunlocker，不安装 Gen2 服务；不配置 IOMMU、ACS、VFIO、PCI reset、直通或驱动热重载。驱动内 CMP Gen2 retrain 仍属于固定补丁集，会在相应设备初始化时执行。
 
 
 ## P2P 全局与逐设备配置
@@ -141,7 +154,7 @@ sudo apt install ./nvidia-open-suite-dkms_*.deb
 sudo apt install ./nvidia-open-suite-tools_*.deb
 ```
 
-主包使用 debhelper compat 13、`dh_dkms` 与标准 DKMS 维护脚本。GSP 固件独立精确依赖，不再从 DKMS 版本推导。`Provides` 仅包含版本化的 `nvidia-kernel-open-dkms`；不再宣称其他发行版别名或未使用的 `nvidia-kernel-VERSION` 能力。`Replaces` 仅包含被替代的原包。`Conflicts` 仍阻止闭源、其他 NVIDIA DKMS 提供者及旧 BAR1 P2P 包同时安装，因为它们安装相同的内核模块名；不表示 Suite 提供或替代这些包。工具包保留针对旧 Suite 主包的版本化 `Breaks`/`Replaces`，用于迁移拆包前的工具文件。内核选择和签名遵循系统 DKMS。
+主包使用 debhelper compat 13、`dh_dkms` 与标准 DKMS 维护脚本。GSP 固件独立精确依赖，按发行版各有一个固化备选，不再从 DKMS 版本推导。`Provides` 同时声明两个发行版的固化 open 提供者替代包（Debian 为 `nvidia-kernel-open-dkms`，Ubuntu 为 `nvidia-dkms-open`）；不再宣称其他别名或未使用的 `nvidia-kernel-VERSION` 能力。`Replaces` 同时包含这两个提供者包。`Conflicts` 仍阻止两个发行版的闭源、其他 NVIDIA DKMS 提供者及旧 BAR1 P2P 包同时安装，因为它们安装相同的内核模块名；不表示 Suite 提供或替代这些包。工具包保留针对旧 Suite 主包的版本化 `Breaks`/`Replaces`，用于迁移拆包前的工具文件。内核选择和签名遵循系统 DKMS。
 
 
 ## 动态 BAR1 P2P（可选；RTX 30/40 系列为预览功能）
@@ -164,7 +177,7 @@ options nvidia NVreg_RMDynamicBar1P2P=1
 | GeForce RTX 40 系列（AD10x） | **预览支持**；新增 Ada 动态准入；没有实机验证 |
 | RTX 4090 48GB（AD102，改装显存） | **预期支持，预览功能**；无此型号测试环境、未经实机验证；要求驱动正确识别显存，且满足动态小 BAR1 的全部准入条件 |
 
-上述 A100/2080 Ti 是此前版本的实机结果，本次 30/40 系列扩展未做 GPU 运行测试。所有设备仍须满足窗口预算、非静态小 BAR1、非 VF/MIG/机密计算等限制；不支持的架构继续拒绝。不同型号或跨架构配对不在已验证范围，不能从表中推断互通；full BAR1 路径与准入条件不变。
+上述 A100/2080 Ti 的 dynamic BAR1 结果是此前 610.43.02 版本的实机结果。620.70.06 与 620.70.10 均包含移植后的 dynamic 补丁，已通过编译与源码 fixture；full BAR1 实机结果由 620.70.06 产生，尚未用 620.70.10 重跑，两个 620 profile 均未做 dynamic BAR1 实机验证；30/40 系列扩展同样未做 GPU 运行测试。所有设备仍须满足窗口预算、非静态小 BAR1、非 VF/MIG/机密计算等限制；不支持的架构继续拒绝。不同型号或跨架构配对不在已验证范围，不能从表中推断互通；full BAR1 路径与准入条件不变。
 
 配置在后续加载模块时读取，不会在线修改已加载驱动。按发行版要求更新 initramfs，并在维护窗口切换模块。原版 NVIDIA 驱动不会因增加这些参数而获得补丁功能。
 
@@ -174,11 +187,12 @@ options nvidia NVreg_RMDynamicBar1P2P=1
 
 ## 构建与测试
 
-prepare 需要 Python 3、Bash、Git、patch、make、C/C++ 编译器、debhelper、dh-sequence-dkms。DKMS 构建另需目标内核 headers；用户态和 GSP 必须匹配 610.43.02。GPU 测试程序需要 CUDA toolkit；普通 `make check` 不加载驱动或更改设备。
+prepare 需要 Python 3、Bash、Git、patch、make、C/C++ 编译器、debhelper、dh-sequence-dkms。DKMS 构建另需目标内核 headers；用户态和 GSP 必须匹配所选驱动版本（610.43.02、620.70.06 或 620.70.10）。GPU 测试程序需要 CUDA toolkit；普通 `make check` 不加载驱动或更改设备。
 
 ```sh
 make check
 make check-source SOURCE=/path/to/prepared/source
+make check-source-620 SOURCE=/path/to/prepared/620/source
 ```
 
 DKMS 更新内核后自动尝试重编译；缺少 headers、接口不兼容或签名不被信任仍可能失败。Secure Boot 的签名由目标系统 DKMS/密钥配置负责。安装包不包含私钥或专有 NVIDIA 用户态/GSP 固件。
@@ -186,10 +200,12 @@ DKMS 更新内核后自动尝试重编译；缺少 headers、接口不兼容或�
 ### 维护中的构建与测试入口
 
 - `make check`：非特权单元测试及源码复制检查，包含安装后的工具包布局。
-- `make check-source SOURCE=/path/to/prepared/source`：源码级测试，不加载驱动。
-- `tests/container-dynamic-build.sh`：在临时容器内准备 deb 并编译五个模块。指定 `TARGET_KERNEL`、`TARGET_HEADERS`、`SOURCE_ARCHIVE`、`PROVIDE_VERSION` 和 `FIRMWARE_PACKAGE`；可选的 `DRIVER_VERSION` 默认从版本列表读取。将仓库挂载到 `/source`、空输出目录挂载到 `/out`，并提供目标头文件及构建依赖。不需要安装驱动或访问 GPU。
-- `tests/check_debs.py DRIVER.deb TOOLS.deb`：只读检查包内容及维护脚本，不安装。
-- `tests/container-apt-provider.sh`：使用模拟 DKMS 的可选 APT 归属及替换回归测试，仅限临时容器，不属于普通源码检查。
+- `make check-source SOURCE=/path/to/prepared/source`：610 源码级测试，不加载驱动。
+- `make check-source-620 SOURCE=/path/to/prepared/source`：620 源码级测试（driver/registry/lifetime/dynamic），不加载驱动。
+- `tests/container-dynamic-build.sh`：在临时容器内准备 deb 并编译五个模块。指定 `TARGET_KERNEL`、`TARGET_HEADERS` 和 `SOURCE_ARCHIVE`；可选的 `DRIVER_VERSION` 默认从版本列表读取。提供者与固件元数据来自 `supported-drivers.json`。将仓库挂载到 `/source`、空输出目录挂载到 `/out`，并提供目标头文件及构建依赖。不需要安装驱动或访问 GPU。
+- `tests/check_debs.py DRIVER.deb TOOLS.deb`：只读检查包内容、双发行版提供者包名、固化固件备选及维护脚本，不安装。
+- `tests/container-apt-provider.sh`：使用模拟 DKMS 的可选 APT 归属及替换回归测试，仅限临时容器，不属于普通源码检查。设置 `DISTRO=debian|ubuntu`、`DRIVER=<受支持版本>`、`DEB_PATH`、`TOOLS_PATH` 和 `OUT`。
+- `tests/container-dkms-build.sh`：在临时容器内使用发行版最新内核 headers 执行真实 DKMS 构建与安装。设置 `DISTRO=debian|ubuntu`、`DRIVER=<受支持版本>`、`DEB_PATH` 和 `OUT`。固件包为精确版本 fixture；APT、dpkg、`dh_dkms`、DKMS 和内核构建均为真实执行。要求五个模块完成编译、签名并安装，并检查模块版本与 P2P 标记；不加载模块、不访问 GPU。
 - `make check-gen2`：使用模拟 PCI 路径的 Gen2 行为测试，仅限临时 root 容器。
 - `tests/hardware/`：显式 GPU 测试，需要另行安排维护窗口，不由源码或打包检查执行。
 
@@ -198,7 +214,7 @@ DKMS 更新内核后自动尝试重编译；缺少 headers、接口不兼容或�
 ## 第三方依赖与署名
 
 - 必需上游：[amoghmunikote/cmpunlocker](https://github.com/amoghmunikote/cmpunlocker)，固定提交 `2c7e2ecd7944e791fec040d2680036beb4a9327b`，GPL v2，位于 `vendor/cmpunlocker`。使用上游准备脚本、14 项补丁、常量和 Gen2 行为；仅在工作副本加入 prepare-only 适配，再叠加 Suite 补丁。不执行其安装器、GRUB 或 passthrough 部署。不需要另装 cmpunlocker deb。原始 LICENSE 和 CREDITS 保留。
-- 驱动源码：[NVIDIA/open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules)，610.43.02。发行版本在 `supported-drivers.json`，官方 GitHub URL 根据版本号生成；许可证在 `licenses/NVIDIA-COPYING`，保留各文件原始署名。
+- 驱动源码：[NVIDIA/open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules)，610.43.02、620.70.06 与 620.70.10。发行版本在 `supported-drivers.json`，官方 GitHub URL 根据版本号生成；许可证在 `licenses/NVIDIA-COPYING`，保留各文件原始署名。
 - 动态映射参考：[Duanyll/open-gpu-kernel-modules](https://github.com/Duanyll/open-gpu-kernel-modules/tree/8edb5f6c36f39a45cb6df0b8ac19bd42ece80235)，参考 allocation-relative encoder/call-site 方法，窗口管理及守卫由 Suite 重写；不是运行依赖。上游 COPYING 保留 NVIDIA MIT/GPLv2 说明。
 
 本项目并非 NVIDIA 或 cmpunlocker 官方发行。Suite 自有集成代码采用 GPL v2；上游代码保留其原始许可证。上游依赖自身附带的文件保留原样，供校验和重现，不代表本项目的开发历史。

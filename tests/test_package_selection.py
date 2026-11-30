@@ -1,5 +1,5 @@
-"""Explicit-version packaging must not inspect/misrepresent the build host."""
-import importlib.machinery,importlib.util,subprocess,sys,tempfile,unittest
+"""Pinned dual-distribution packaging must not inspect/misrepresent the build host."""
+import importlib.machinery,importlib.util,json,sys,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -24,73 +24,66 @@ class Selection(unittest.TestCase):
   detect.assert_not_called()
  def test_offline_kernel_inspection_is_rejected(self):
   with self.assertRaisesRegex(ValueError,'--kernel'):source.build_plan('610.43.02','target')
- def test_exact_target_revision_override(self):
-  self.assertEqual(package.provide_versions(['nvidia-kernel-open-dkms=610.43.02-1']),{'nvidia-kernel-open-dkms':'610.43.02-1'})
- def test_installed_metadata_only_used_when_supplied(self):
-  self.assertEqual(package.provide_versions(),{})
-  self.assertEqual(package.provide_versions(installed={'nvidia-kernel-open-dkms':'610.43.02-1','unrelated':'1'}),{'nvidia-kernel-open-dkms':'610.43.02-1'})
- def test_cannot_advertise_another_driver_or_unrelated_package(self):
-  for declaration in ['nvidia-kernel-open-dkms=610.43.03-1','cuda-toolkit=610.43.02-1','nvidia-kernel-open-dkms=610.43.02evil','nvidia-kernel-open-dkms=bad']:
-   with self.subTest(declaration=declaration),self.assertRaises(ValueError):package.provide_versions([declaration])
- def test_epoch_version_supported(self):
-  self.assertEqual(package.provide_versions(['nvidia-kernel-open-dkms=1:610.43.02-1'])['nvidia-kernel-open-dkms'],'1:610.43.02-1')
- def test_duplicate_declaration_refused(self):
-  with self.assertRaises(ValueError):package.provide_versions(['nvidia-kernel-open-dkms=610.43.02-1']*2)
+
+class PinnedProviders(unittest.TestCase):
+ EXPECTED={
+  '610.43.02':(
+   {'nvidia-kernel-open-dkms':'610.43.02-1','nvidia-dkms-open':'610.43.02-1ubuntu1'},
+   (('firmware-nvidia-gsp','610.43.02-1'),('nvidia-firmware','610.43.02-1ubuntu1'))),
+  '620.70.06':(
+   {'nvidia-kernel-open-dkms':'620.70.06-1','nvidia-dkms-open':'620.70.06-1ubuntu1'},
+   (('firmware-nvidia-gsp','620.70.06-1'),('nvidia-firmware','620.70.06-1ubuntu1'))),
+  '620.70.10':(
+   {'nvidia-kernel-open-dkms':'620.70.10-1','nvidia-dkms-open':'620.70.10-1ubuntu1'},
+   (('firmware-nvidia-gsp','620.70.10-1'),('nvidia-firmware','620.70.10-1ubuntu1')))}
+ def test_all_distribution_combinations_are_pinned(self):
+  for driver,(provides,firmware)in self.EXPECTED.items():
+   with self.subTest(driver=driver):
+    self.assertEqual(package.provided_packages(driver),provides)
+    self.assertEqual(package.firmware_packages(driver),firmware)
+ def test_both_distribution_entries_exist(self):
+  for driver in self.EXPECTED:
+   self.assertTrue({'debian','ubuntu'}<=set(package.provider_entry(driver)))
+ def test_firmware_dependency_is_one_alternative_per_distribution(self):
+  for driver,(_,firmware)in self.EXPECTED.items():
+   self.assertEqual(package.firmware_dependency(driver),' | '.join(name+' (= '+version+')'for name,version in firmware))
+ def test_conflicts_cover_both_distributions_but_never_firmware(self):
+  for driver,major in (('610.43.02','610'),('620.70.06','620'),('620.70.10','620')):
+   with self.subTest(driver=driver):
+    names=package.conflicts(driver)
+    for name in ('nvidia-kernel-open-dkms','nvidia-dkms-open','nvidia-kernel-dkms','nvidia-dkms','nvidia-dkms-'+major,'nvidia-dkms-'+major+'-open'):
+     self.assertIn(name,names)
+    self.assertNotIn('firmware-nvidia-gsp',names)
+    self.assertNotIn('nvidia-firmware',names)
+ def test_source_owners_cover_both_distributions(self):
+  for driver in ('620.70.06','620.70.10'):
+   names=package.source_packages(driver)
+   for name in ('nvidia-kernel-source','nvidia-kernel-source-open','nvidia-kernel-source-620','nvidia-kernel-source-620-open'):
+    self.assertIn(name,names)
+ def test_packaging_never_queries_host_packages(self):
+  with patch.object(package.subprocess,'run',side_effect=AssertionError('host query')):
+   for driver in self.EXPECTED:
+    package.provided_packages(driver);package.firmware_packages(driver)
+    package.firmware_dependency(driver);package.conflicts(driver);package.source_packages(driver)
+ def test_unknown_driver_is_refused(self):
+  with self.assertRaisesRegex(ValueError,'Unsupported driver'):package.provided_packages('610.43.03')
+ def test_pinned_version_must_match_driver(self):
+  with tempfile.TemporaryDirectory()as tmp:
+   root=Path(tmp)
+   data=json.loads((ROOT/'supported-drivers.json').read_text())
+   data['drivers']['610.43.02']['packaging']['debian']['provides'][0]['version']='610.43.03-1'
+   (root/'supported-drivers.json').write_text(json.dumps(data))
+   with self.assertRaisesRegex(ValueError,'does not match'):package.provided_packages('610.43.02',root=root)
  def test_explicit_cli_never_queries_host_packages(self):
   loader=importlib.machinery.SourceFileLoader('selection_cli',str(ROOT/'bin/nvidia-open-suite'));spec=importlib.util.spec_from_loader(loader.name,loader);cli=importlib.util.module_from_spec(spec);loader.exec_module(cli)
   with tempfile.TemporaryDirectory()as tmp:
    work=Path(tmp)/'work';deb=Path(tmp)/'test.deb';deb.write_bytes(b'fixture')
-   a=SimpleNamespace(driver_version='610.43.02',kernel=None,work=work,source=None,archive=None,provide_version=['nvidia-kernel-open-dkms=610.43.02-1'],firmware_package='firmware-nvidia-gsp=2:610.43.02-3')
-   with patch('install.packages',side_effect=AssertionError('must not inspect build host packages')),patch.object(source,'detect',side_effect=AssertionError('must not inspect host DKMS')),patch.object(source,'prepare',return_value=Path(tmp)),patch.object(package,'build',return_value=deb)as build:
+   a=SimpleNamespace(driver_version='610.43.02',kernel=None,work=work,source=None,archive=None)
+   with patch.object(source,'detect',side_effect=AssertionError('must not inspect host DKMS')),patch.object(source,'prepare',return_value=Path(tmp)),patch.object(package,'build',return_value=deb)as build:
     cli.make_package(a)
-   self.assertEqual(build.call_args.args[2],{'nvidia-kernel-open-dkms':'610.43.02-1'})
+   self.assertEqual(build.call_args.args,(Path(tmp),work/'packages'))
 
  def test_full_installed_source_without_copying_gets_pinned_license(self):
   with tempfile.TemporaryDirectory()as tmp:
    stage=Path(tmp);source.finalize(stage)
    self.assertEqual(source.digest(stage/'COPYING'),source.META['nvidia_copying_sha256'])
-
- def test_firmware_target_mapping(self):
-  with self.assertRaises(ValueError):package.firmware_dependency()
-  self.assertEqual(package.firmware_dependency('nvidia-firmware-610=610.43.02-0ubuntu1'), 'nvidia-firmware-610 (= 610.43.02-0ubuntu1)')
-  self.assertEqual(package.firmware_dependency('firmware-nvidia-gsp=1:610.43.02-2'), 'firmware-nvidia-gsp (= 1:610.43.02-2)')
-  for value in ('bad', 'pkg=610.43.03-1', 'pkg=610.43.02;bad', 'pkg=610.43.02-1, evil', '../pkg=610.43.02'):
-   with self.subTest(value=value), self.assertRaises(ValueError):package.firmware_dependency(value)
-
-class OpenProviderAliases(unittest.TestCase):
- def test_defaults_do_not_conflict_with_open_meta_package(self):
-  names=package.provided_packages({'nvidia-kernel-open-dkms':'610.43.02-1'})
-  self.assertIn('nvidia-kernel-open-dkms',names)
-  self.assertNotIn('nvidia-kernel-dkms',names)
-  self.assertNotIn('nvidia-dkms-610',names)
- def test_only_target_provider_is_advertised(self):
-  self.assertEqual(package.provided_packages({}),('nvidia-kernel-open-dkms',))
-  with self.assertRaises(ValueError):package.provide_versions(['nvidia-kernel-dkms=610.43.02-1'])
-  self.assertEqual(package.REPLACES,('nvidia-kernel-open-dkms',))
-
-class TargetMetadata(unittest.TestCase):
- def test_independent_epochs_and_revisions(self):
-  with patch.object(package,'installed_version',side_effect=['1:610.43.02-2','3:610.43.02-7'])as query:
-   versions,firmware=package.target_metadata()
-  self.assertEqual(versions,{'nvidia-kernel-open-dkms':'1:610.43.02-2'})
-  self.assertEqual(firmware,'firmware-nvidia-gsp=3:610.43.02-7')
-  self.assertEqual([c.args[0]for c in query.call_args_list],['nvidia-kernel-open-dkms','firmware-nvidia-gsp'])
- def test_explicit_versions_never_query_host(self):
-  with patch.object(package,'installed_version',side_effect=AssertionError('host query')):
-   for detect in (False,True):
-    package.target_metadata(['nvidia-kernel-open-dkms=1:610.43.02-2'],'firmware-nvidia-gsp=3:610.43.02-7',detect)
- def test_partial_override_queries_only_missing_package(self):
-  with patch.object(package,'installed_version',return_value='2:610.43.02-4')as query:
-   package.target_metadata(['nvidia-kernel-open-dkms=1:610.43.02-2'])
-  query.assert_called_once_with('firmware-nvidia-gsp')
- def test_cross_build_requires_both_versions(self):
-  with patch.object(package,'installed_version',side_effect=AssertionError('host query')):
-   for args in ([],['nvidia-kernel-open-dkms=610.43.02-1']):
-    with self.assertRaises(ValueError):package.target_metadata(args,detect=False)
- def test_missing_package_is_not_guessed(self):
-  for output in ('config-files\t610.43.02-1',''):
-   with patch.object(package.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout=output)):
-    with self.assertRaises(ValueError):package.installed_version(package.TARGET_PROVIDER)
- def test_dpkg_epoch_preserved(self):
-  with patch.object(package.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout='installed\t2:610.43.02-7')):
-   self.assertEqual(package.installed_version(package.TARGET_PROVIDER),'2:610.43.02-7')

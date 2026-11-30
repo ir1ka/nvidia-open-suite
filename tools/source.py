@@ -8,17 +8,35 @@ if not BAR1.is_dir():BAR1=REPO/'nvidia-bar1-p2p'
 sys.path.insert(0,str(ROOT/'tools'))
 import driver_registry
 META=json.loads((ROOT/'manifest.json').read_text());DRIVER=driver_registry.profile(root=ROOT)['driver_version'];RELEASE=META['suite_version'];VERSION=RELEASE+'+nvidia.'+DRIVER
+PATCH_SETS='patch-sets.json'
 spec=importlib.util.spec_from_file_location('bar1_source',BAR1/'tools/source_copy.py')
 base=importlib.util.module_from_spec(spec);spec.loader.exec_module(base)
 DKMS_ROOT=Path('/var/lib/dkms')
 LIVE_VERSION=Path('/sys/module/nvidia/version')
 SOURCE_ROOT=Path('/usr/src')
 
+def patch_sets(root=None):
+    """Per-driver ordered patch sets; listing a driver alone is not enough."""
+    root=ROOT if root is None else Path(root)
+    path=root/PATCH_SETS
+    if not path.is_file():return {}
+    data=json.loads(path.read_text())
+    if data.get('schema_version')!=1:raise ValueError('Unsupported patch-set schema')
+    return data.get('sets',{})
+
+def patch_set(version,root=None):
+    sets=patch_sets(root)
+    if version not in sets:raise ValueError('Supported-driver profile mismatch: '+str(version))
+    return sets[version]
+
+def patch_path(item):
+    base=BAR1 if item.get('root')=='component' else ROOT
+    return base/item['path']
+
 def require_supported(version):
     """Fail closed before download, preparation, or Debian packaging."""
     entry=driver_registry.profile(version,root=ROOT)
-    if version!=DRIVER:
-        raise ValueError('Supported-driver profile mismatch: '+str(version))
+    patch_set(version,root=ROOT)
     return entry
 
 def tool(name):
@@ -67,15 +85,16 @@ def build_plan(driver_version=None,kernel=None,require_installed=False):
     if driver_version is not None:require_supported(driver_version)
     if driver_version is not None and not require_installed:
         if kernel is not None:raise ValueError('--kernel inspects installed DKMS; omit it for explicit-version prepare')
-        return dict(driver_version=DRIVER,mode='explicit-version',
-                    provider={'source':str(SOURCE_ROOT/('nvidia-'+DRIVER))},nvidia_records=[])
+        return dict(driver_version=driver_version,mode='explicit-version',
+                    provider={'source':str(SOURCE_ROOT/('nvidia-'+driver_version))},nvidia_records=[])
     plan=detect(kernel)
     plan['mode']='installed-driver'
     return plan
 
-def fetch_original(archive,work):
-    require_supported(DRIVER)
-    v=base.VENDOR
+def fetch_original(archive,work,driver=None):
+    driver=driver or DRIVER
+    require_supported(driver)
+    v=driver_registry.profile(driver,root=ROOT)['source']
     if archive is None:
         archive=work/'nvidia-official-source.tar.gz';partial=work/'nvidia-official-source.download'
         print('Downloading official NVIDIA source: '+v['url'],flush=True)
@@ -83,45 +102,63 @@ def fetch_original(archive,work):
         partial.rename(archive)
     target=work/'official';target.mkdir()
     with tarfile.open(archive)as tar:tar.extractall(target,filter='data')
-    original=target/('open-gpu-kernel-modules-'+DRIVER)
-    if base.source_version(original)!=DRIVER:raise ValueError('Archive source version does not match the supported driver version')
+    original=target/('open-gpu-kernel-modules-'+driver)
+    if base.source_version(original)!=driver:raise ValueError('Archive source version does not match the supported driver version')
     return original
 
 def acquire(plan,work,source=None,archive=None):
     # Never implicitly reuse installed or retained driver trees. The pinned
     # release archive is the reproducible default, including Suite rebuilds.
+    driver=plan.get('driver_version',DRIVER)
     if source is None:
-        return fetch_original(archive,work),'official-archive' if archive is not None else 'official-download'
+        return fetch_original(archive,work,driver),'official-archive' if archive is not None else 'official-download'
     if archive is not None:
         raise ValueError('Use either --source or --archive, not both')
     original=source.resolve()
     if any((original/name).exists()for name in ('nvidia-suite-source.json','full-bar1-source.json')):
         raise ValueError('Explicit source is already patched; supply original source or use the official download')
-    if base.source_version(original)!=DRIVER:raise ValueError('Source/driver version mismatch')
+    if base.source_version(original)!=driver:raise ValueError('Source/driver version mismatch')
     return original,'explicit-local-source'
 
-def finalize(stage):
+def finalize(stage,driver=None):
+    driver=driver or DRIVER
+    version=RELEASE+'+nvidia.'+driver
     if not(stage/'COPYING').exists():shutil.copyfile(ROOT/'licenses/NVIDIA-COPYING',stage/'COPYING')
     for name in ('dkms.conf','suite-build.sh','check-modules.sh'):
-        text=(ROOT/'packaging'/name).read_text().replace('@DKMS_VERSION@',VERSION).replace('@DRIVER_VERSION@',DRIVER).replace('@SUITE_VERSION@',RELEASE)
+        text=(ROOT/'packaging'/name).read_text().replace('@DKMS_VERSION@',version).replace('@DRIVER_VERSION@',driver).replace('@SUITE_VERSION@',RELEASE)
         (stage/name).write_text(text)
     (stage/'suite-build.sh').chmod(0o755)
     (stage/'check-modules.sh').chmod(0o755)
-    return dict(driver_registry_sha256=digest(ROOT/'supported-drivers.json'),suite_version=RELEASE,suite_manifest_sha256=digest(ROOT/'manifest.json'),cmpunlocker_commit=META['commit'])
+    return dict(driver_registry_sha256=digest(ROOT/'supported-drivers.json'),suite_version=RELEASE,
+                suite_manifest_sha256=digest(ROOT/'manifest.json'),patch_sets_sha256=digest(ROOT/PATCH_SETS),
+                cmpunlocker_commit=META['commit'])
 
 def prepare(plan,work,source=None,archive=None):
-    require_supported(plan['driver_version'])
-    checks={'dynamic_p2p_sha256':BAR1/'patches/dynamic-bar1-p2p.patch','nvidia_copying_sha256':ROOT/'licenses/NVIDIA-COPYING','integration_sha256':ROOT/'patches/integration.patch','p2p_sha256':BAR1/'patches/full-bar1-p2p.patch','suite_build_sha256':ROOT/'packaging/suite-build.sh','dkms_conf_sha256':ROOT/'packaging/dkms.conf','check_modules_sha256':ROOT/'packaging/check-modules.sh'}
+    driver=plan['driver_version']
+    require_supported(driver)
+    spec=patch_set(driver)
+    chain=[]
+    for item in spec.get('patches',[]):
+        path=patch_path(item)
+        if digest(path)!=item['sha256']:raise ValueError('Suite input hash mismatch: '+item['path'])
+        chain.append(path)
+    checks={'nvidia_copying_sha256':ROOT/'licenses/NVIDIA-COPYING','suite_build_sha256':ROOT/'packaging/suite-build.sh',
+            'dkms_conf_sha256':ROOT/'packaging/dkms.conf','check_modules_sha256':ROOT/'packaging/check-modules.sh',
+            'modprobe_nocmp_sha256':ROOT/'packaging/modprobe-nocmp.conf'}
     for key,path in checks.items():
         if digest(path)!=META[key]:raise ValueError('Suite input hash mismatch: '+key)
+    if spec.get('cmp') and digest(ROOT/'patches/cmpunlocker-prepare-only.patch')!=META['cmp_prepare_only_sha256']:
+        raise ValueError('Suite input hash mismatch: cmp_prepare_only_sha256')
     original,origin=acquire(plan,work,source,archive)
     import cmp_prepare
-    chain=[BAR1/'patches/full-bar1-p2p.patch',ROOT/'patches/integration.patch',BAR1/'patches/dynamic-bar1-p2p.patch']
-    path=base.prepare_local(original,work/'patched-source',patch_paths=chain,finalize=finalize,
-        metadata_name='nvidia-suite-source.json',prepare_hook=lambda stage:cmp_prepare.prepare(stage,root=ROOT))
+    hook=(lambda stage:cmp_prepare.prepare(stage,root=ROOT))if spec.get('cmp')else None
+    path=base.prepare_local(original,work/'patched-source',patch_paths=chain,finalize=lambda stage:finalize(stage,driver),
+        metadata_name='nvidia-suite-source.json',prepare_hook=hook,
+        checks=[BAR1/'tests'/name for name in spec.get('checks',[])])
     meta=json.loads((path/'nvidia-suite-source.json').read_text())
-    if base.source_version(path)!=DRIVER:raise ValueError('Copied source version changed during preparation')
-    meta.update(source_origin=origin,detected_install=plan,cmp_patch_state='upstream-build-script')
+    if base.source_version(path)!=driver:raise ValueError('Copied source version changed during preparation')
+    meta.update(source_origin=origin,detected_install=plan,
+                cmp_patch_state='upstream-build-script'if spec.get('cmp')else'not-applicable',patch_set=driver)
     (path/'nvidia-suite-source.json').write_text(json.dumps(meta,indent=2)+'\n')
-    base.run([sys.executable,ROOT/'tests/check_cmp.py','--source',path])
+    if spec.get('cmp'):base.run([sys.executable,ROOT/'tests/check_cmp.py','--source',path])
     return path

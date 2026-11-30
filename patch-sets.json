@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "sets": {
+    "610.43.02": {
+      "cmp": true,
+      "patches": [
+        {
+          "root": "component",
+          "path": "patches/full-bar1-p2p.patch",
+          "sha256": "9957983fd4385abf53924d117a771a38fb2066bddd6a1de2da1a2163d9a3e922"
+        },
+        {
+          "root": "suite",
+          "path": "patches/integration.patch",
+          "sha256": "6ccdef095b2a64ff6a2591b4a427c0636760d89222b0a00857eab0487c3f4a21"
+        },
+        {
+          "root": "component",
+          "path": "patches/dynamic-bar1-p2p.patch",
+          "sha256": "9f6be3ed4035bf1f0245a4dcd55cef5e35c3000e3c0194ae57f272614be15e76"
+        }
+      ],
+      "bar1_patch": {
+        "root": "component",
+        "path": "patches/full-bar1-p2p.patch"
+      },
+      "bar1_checks": [
+        "check_driver.py",
+        "check_registry.py",
+        "check_lifetime.py"
+      ],
+      "checks": [
+        "check_driver.py",
+        "check_registry.py",
+        "check_lifetime.py"
+      ]
+    },
+    "620.70.06": {
+      "cmp": false,
+      "patches": [
+        {
+          "root": "component",
+          "path": "patches/full-bar1-p2p-620.70.06.patch",
+          "sha256": "93338ca859b3635a8cae7f2db0951129d0277c010204be77e69d297ba41fd1bd"
+        },
+        {
+          "root": "suite",
+          "path": "patches/integration-620.70.06.patch",
+          "sha256": "9f3066fd69f67312f2fb0afacc03fbdc40cd4f50e052bcf45a83a55903e94f61"
+        },
+        {
+          "root": "component",
+          "path": "patches/dynamic-bar1-p2p-620.70.06.patch",
+          "sha256": "e814373226d260fc93c579e200b52f8cae6989e26dcfc507b10e8bd9cb885f7c"
+        }
+      ],
+      "bar1_patch": {
+        "root": "component",
+        "path": "patches/full-bar1-p2p-620.70.06.patch"
+      },
+      "bar1_checks": [
+        "check_driver.py",
+        "check_registry_620.py",
+        "check_lifetime_620.py"
+      ],
+      "checks": [
+        "check_driver.py",
+        "check_registry_620.py",
+        "check_lifetime_620.py",
+        "check_dynamic.py"
+      ]
+    },
+    "620.70.10": {
+      "cmp": false,
+      "patches": [
+        {
+          "root": "component",
+          "path": "patches/full-bar1-p2p-620.70.10.patch",
+          "sha256": "93338ca859b3635a8cae7f2db0951129d0277c010204be77e69d297ba41fd1bd"
+        },
+        {
+          "root": "suite",
+          "path": "patches/integration-620.70.10.patch",
+          "sha256": "9f3066fd69f67312f2fb0afacc03fbdc40cd4f50e052bcf45a83a55903e94f61"
+        },
+        {
+          "root": "component",
+          "path": "patches/dynamic-bar1-p2p-620.70.10.patch",
+          "sha256": "e814373226d260fc93c579e200b52f8cae6989e26dcfc507b10e8bd9cb885f7c"
+        }
+      ],
+      "bar1_patch": {
+        "root": "component",
+        "path": "patches/full-bar1-p2p-620.70.10.patch"
+      },
+      "bar1_checks": [
+        "check_driver.py",
+        "check_registry_620.py",
+        "check_lifetime_620.py"
+      ],
+      "checks": [
+        "check_driver.py",
+        "check_registry_620.py",
+        "check_lifetime_620.py",
+        "check_dynamic.py"
+      ]
+    }
+  }
+}

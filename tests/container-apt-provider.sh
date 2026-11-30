@@ -1,8 +1,17 @@
 #!/bin/bash
 # Disposable container only. Real APT/dpkg; fixture DKMS, no actual module build/load.
+# One universal deb is exercised with Debian and Ubuntu provider fixtures; the
+# firmware alternative for the other distribution stays inert.
 # /boot and /lib/modules must be container tmpfs, never host mounts.
 set -euo pipefail
 : "${DEB_PATH:?}"; : "${TOOLS_PATH:?}"; : "${OUT:=/out}"
+DRIVER=${DRIVER:-610.43.02}
+DISTRO=${DISTRO:-debian}
+case "$DISTRO" in
+ debian) PROVIDER=nvidia-kernel-open-dkms; PROVIDER_VERSION=$DRIVER-1; FIRMWARE=firmware-nvidia-gsp; FIRMWARE_VERSION=$DRIVER-1;;
+ ubuntu) PROVIDER=nvidia-dkms-open; PROVIDER_VERSION=$DRIVER-1ubuntu1; FIRMWARE=nvidia-firmware; FIRMWARE_VERSION=$DRIVER-1ubuntu1;;
+ *) echo "Unsupported DISTRO=$DISTRO" >&2; exit 2;;
+esac
 mkdir -p "$OUT" /work /lib/modules/fixture-kernel/build/include
 printf 'fixture headers; no kernel build\n' > /lib/modules/fixture-kernel/build/Makefile
 # Only DKMS/initramfs side effects are fixtures; package solving/removal is real.
@@ -65,30 +74,30 @@ fixture() {
 apt-get --yes install "$TOOLS_PATH" > "$OUT/tools-install.log" 2>&1
 ! dpkg-query -W -f='${Status}' nvidia-open-suite-dkms 2>/dev/null | grep -q 'install ok installed'
 nvidia-open-suite --help > "$OUT/tools-help.log"
-fixture firmware-nvidia-gsp 610.43.02-1 ''
-dpkg-deb --build /work/package-firmware-nvidia-gsp /work/firmware.deb >/dev/null
+fixture "$FIRMWARE" "$FIRMWARE_VERSION" ''
+dpkg-deb --build /work/package-"$FIRMWARE" /work/firmware.deb >/dev/null
 dpkg -i /work/firmware.deb >/dev/null
-fixture nvidia-kernel-open-dkms 610.43.02-1 'Depends: dkms'
-cat > /work/package-nvidia-kernel-open-dkms/DEBIAN/postinst <<'EOF2'
+fixture "$PROVIDER" "$PROVIDER_VERSION" 'Depends: dkms'
+cat > /work/package-"$PROVIDER"/DEBIAN/postinst <<EOF2
 #!/bin/sh
 set -e
-dkms add -m nvidia -v 610.43.02
+dkms add -m nvidia -v $DRIVER
 EOF2
-cat > /work/package-nvidia-kernel-open-dkms/DEBIAN/prerm <<'EOF2'
+cat > /work/package-"$PROVIDER"/DEBIAN/prerm <<EOF2
 #!/bin/sh
 set -e
-dkms remove -m nvidia -v 610.43.02 --all
+dkms remove -m nvidia -v $DRIVER --all
 EOF2
-chmod 755 /work/package-nvidia-kernel-open-dkms/DEBIAN/{postinst,prerm}
-fixture test-nvidia-meta 1 'Depends: nvidia-kernel-open-dkms (= 610.43.02-1)'
-fixture nvidia-open 610.43.02-1 $'Depends: test-nvidia-meta, nvidia-kernel-open-dkms (>= 610.43.02)\nConflicts: nvidia-kernel-dkms'
+chmod 755 /work/package-"$PROVIDER"/DEBIAN/{postinst,prerm}
+fixture test-nvidia-meta 1 "Depends: $PROVIDER (= $PROVIDER_VERSION)"
+fixture nvidia-open "$DRIVER" $'Depends: test-nvidia-meta, '"$PROVIDER"' (>= '"$DRIVER"$')\nConflicts: nvidia-kernel-dkms'
 fixture unrelated-service-fixture 1 ''
-for name in nvidia-kernel-open-dkms test-nvidia-meta nvidia-open unrelated-service-fixture;do
+for name in "$PROVIDER" test-nvidia-meta nvidia-open unrelated-service-fixture;do
  dpkg-deb --build /work/package-"$name" /work/"$name".deb >/dev/null
 done
-dpkg -i /work/nvidia-kernel-open-dkms.deb /work/test-nvidia-meta.deb /work/nvidia-open.deb /work/unrelated-service-fixture.deb > "$OUT/fixture-install.log"
+dpkg -i /work/"$PROVIDER".deb /work/test-nvidia-meta.deb /work/nvidia-open.deb /work/unrelated-service-fixture.deb > "$OUT/fixture-install.log"
 # Show why upstream-only versioned Provides is insufficient for exact distro dependencies.
-fixture wrong-provides-fixture 1 $'Provides: nvidia-kernel-open-dkms (= 610.43.02)\nConflicts: nvidia-kernel-open-dkms'
+fixture wrong-provides-fixture 1 "Provides: $PROVIDER (= $DRIVER)"$'\n'"Conflicts: $PROVIDER"
 dpkg-deb --build /work/package-wrong-provides-fixture /work/wrong-provides.deb >/dev/null
 apt-get -s install /work/wrong-provides.deb > "$OUT/wrong-version-simulation.log"
 grep -q '^Remv test-nvidia-meta ' "$OUT/wrong-version-simulation.log"
@@ -99,9 +108,9 @@ apt-get --yes install "$DEB_PATH" > "$OUT/apt-install.log" 2>&1
 [ "$(dpkg-query -W -f='${Status}' nvidia-open)" = 'install ok installed' ]
 [ "$(dpkg-query -W -f='${Status}' unrelated-service-fixture)" = 'install ok installed' ]
 [ "$(dpkg-query -W -f='${Status}' nvidia-open-suite-dkms)" = 'install ok installed' ]
-! dpkg-query -W -f='${Status}' nvidia-kernel-open-dkms 2>/dev/null | grep -q 'install ok installed'
-[ -z "$(dkms status -m nvidia -v 610.43.02)" ]
-[ -n "$(dkms status -m nvidia-open-suite -v 2.1.0+nvidia.610.43.02)" ]
+! dpkg-query -W -f='${Status}' "$PROVIDER" 2>/dev/null | grep -q 'install ok installed'
+[ -z "$(dkms status -m nvidia -v "$DRIVER")" ]
+[ -n "$(dkms status -m nvidia-open-suite -v 2.1.0+nvidia."$DRIVER")" ]
 [ ! -e /etc/nvidia-open-suite/p2p.json ]
 [ ! -e /etc/initramfs-tools/conf.d/nvidia-open-suite ]
 [ ! -e /usr/share/initramfs-tools/hooks/nvidia-open-suite ]
@@ -124,8 +133,8 @@ apt-get --yes remove nvidia-open-suite-tools > "$OUT/tools-remove.log" 2>&1
 [ ! -e /usr/sbin/nvidia-open-suite ]
 apt-get --yes remove nvidia-open-suite-dkms > "$OUT/remove.log" 2>&1
 [ -f /etc/modprobe.d/nvidia-open-suite.conf ]
-[ -z "$(dkms status -m nvidia-open-suite -v 2.1.0+nvidia.610.43.02)" ]
+[ -z "$(dkms status -m nvidia-open-suite -v 2.1.0+nvidia."$DRIVER")" ]
 apt-get --yes purge nvidia-open-suite-dkms > "$OUT/purge.log" 2>&1
 [ ! -e /etc/modprobe.d/nvidia-open-suite.conf ]
 cp /work/dkms-calls "$OUT/dkms-calls.log"
-printf '%s\n' 'PASS: standard dh_dkms/common.postinst, APT replacement and exact-version metapackage retention.' 'PASS: optional tools install alone and remove independently; conffile survives reinstall/remove and is removed by purge; no suite hook.' 'DKMS commands are fixtures; common.postinst, APT and dpkg are real. No kernel build/load or GPU test claimed.' > "$OUT/result.txt"
+printf '%s\n' 'PASS: standard dh_dkms/common.postinst, APT replacement and exact-version metapackage retention.' 'PASS: optional tools install alone and remove independently; conffile survives reinstall/remove and is removed by purge; no suite hook.' "PASS: universal deb with $DISTRO provider identity for NVIDIA $DRIVER." 'DKMS commands are fixtures; common.postinst, APT and dpkg are real. No kernel build/load or GPU test claimed.' > "$OUT/result.txt"
