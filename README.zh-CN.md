@@ -4,7 +4,7 @@
 
 **发行版验证范围：Suite 打包与真实 DKMS 构建已在 Debian 13 和 Ubuntu 24.04 上按各自最新内核 headers 验证；Ubuntu 的 APT 事务会替换 `nvidia-dkms-open` 并保留 `nvidia-driver-open`。620.70.06 与 620.70.10 作为两个独立版本同时支持。full BAR1 的实机结果来自 620.70.06 构建（A100 主机）；620.70.10 是上游补丁级更新，补丁集相同，但尚未在该主机上重跑。
 
-集成 NVIDIA open 驱动的 CMP 解锁与 PCIe P2P。项目统一在 `main` 维护，使用 Suite 自有版本号（当前 **2.1.0**），未来发行标签采用 `v<Suite版本>`。历史驱动基线分支及标签保留为归档，不再作为并行开发分支。
+集成 NVIDIA open 驱动的 CMP 解锁与 PCIe P2P。项目统一在 `main` 维护，使用 Suite 自有版本号（当前 **2.2.0**），未来发行标签采用 `v<Suite版本>`。历史驱动基线分支及标签保留为归档，不再作为并行开发分支。
 
 ## 支持的 NVIDIA open 版本
 
@@ -12,15 +12,15 @@
 
 | NVIDIA open 版本 | Suite 版本 | 状态 | 发行版验证 |
 | --- | --- | --- | --- |
-| 610.43.02 | 2.1.0 | 支持；RTX 30/40 动态小 BAR1 仍为预览 | 仅 Debian 13 |
-| 620.70.06 | 2.1.0 | 支持；仅 full 与 dynamic BAR1（CMP 解锁仍限 610.43.02） | Debian 13 与 Ubuntu 24.04 打包及真实 DKMS 构建；Ubuntu 24.04 提供者替换及 A100 full BAR1 实机 |
-| 620.70.10 | 2.1.0 | 支持；仅 full 与 dynamic BAR1（CMP 解锁仍限 610.43.02） | Debian 13 与 Ubuntu 24.04 打包及真实 DKMS 构建；上游补丁级更新，未重跑 A100 实机 |
+| 610.43.02 | 2.2.0 | 支持；RTX 30/40 动态小 BAR1 仍为预览 | 仅 Debian 13 |
+| 620.70.06 | 2.2.0 | 支持；仅 full 与 dynamic BAR1（CMP 解锁仍限 610.43.02） | Debian 13 与 Ubuntu 24.04 打包及真实 DKMS 构建；Ubuntu 24.04 提供者替换及 A100 full BAR1 实机 |
+| 620.70.10 | 2.2.0 | 支持；仅 full 与 dynamic BAR1（CMP 解锁仍限 610.43.02） | Debian 13 与 Ubuntu 24.04 打包及真实 DKMS 构建；上游补丁级更新，未重跑 A100 实机 |
 
 `supported-drivers.json` 是驱动白名单与元数据的唯一来源，统一维护版本键、默认选择、源码时间戳，以及固化的提供者/固件包名。补丁顺序、逐补丁 SHA256、CMP 是否可用以及源码检查项由 [`patch-sets.json`](patch-sets.json) 按驱动版本选择。准备阶段据此生成 DKMS 配置及模块检查脚本，CMP 适配器和打包器共享相同元数据。`manifest.json` 仅保留 Suite 与 CMP 的完整性信息，不再重复定义 NVIDIA 版本；第三方上游文件保持原样。
 
 其他版本直接拒绝。新增版本需要在 `patch-sets.json` 中提供已审阅的补丁集并适配源码检查，不能仅添加版本号。DKMS 对内核更新的自动构建不代表支持新的 NVIDIA 驱动版本。
 
-Suite 与 NVIDIA 分别编号。DKMS 版本为 `2.1.0+nvidia.610.43.02`，通用 deb 版本以 `1:2.1.0+nvidia.610.43.02` 开头，包含打包修订号，以及由 `version.mk` 与有序补丁内容生成的构建标识，在 Debian 与 Ubuntu 上完全相同。Debian epoch `1:` 用于保证从旧的 NVIDIA 版本优先编号方式正常升级，不属于 Suite 版本或归档文件名。原驱动提供者的版本依赖使用固化的 NVIDIA 发行版包版本。
+Suite 与 NVIDIA 分别编号。DKMS 版本为 `2.2.0+nvidia.610.43.02`，通用 deb 版本以 `1:2.2.0+nvidia.610.43.02` 开头，包含打包修订号，以及由 `version.mk` 与有序补丁内容生成的构建标识，在 Debian 与 Ubuntu 上完全相同。Debian epoch `1:` 用于保证从旧的 NVIDIA 版本优先编号方式正常升级，不属于 Suite 版本或归档文件名。原驱动提供者的版本依赖使用固化的 NVIDIA 发行版包版本。
 
 面向 Debian/Ubuntu amd64 和由包管理器/DKMS 管理的 NVIDIA open 驱动；PF BAR Recover、PCI ACS Scope 均不是安装依赖。
 

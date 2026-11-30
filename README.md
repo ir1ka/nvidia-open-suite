@@ -4,7 +4,7 @@
 
 **Distribution validation:** Suite packaging and real DKMS builds are validated on Debian 13 and Ubuntu 24.04 with the newest kernel headers of each distribution, and the Ubuntu APT transaction replaces `nvidia-dkms-open` while preserving `nvidia-driver-open`. Both 620.70.06 and 620.70.10 are supported independently. The full-BAR1 runtime results were obtained with 620.70.06 on an A100 host; 620.70.10 is an upstream patch-level update with the same patch set and has not been rerun on that host.
 
-CMP unlocking and PCIe P2P integration for NVIDIA open drivers. Suite is maintained on `main` with its own version (**2.1.0**); future release tags use `v<suite-version>`. Historical driver-baseline branches and tags remain available as archives, not parallel development branches.
+CMP unlocking and PCIe P2P integration for NVIDIA open drivers. Suite is maintained on `main` with its own version (**2.2.0**); future release tags use `v<suite-version>`. Historical driver-baseline branches and tags remain available as archives, not parallel development branches.
 
 ## Supported NVIDIA open versions
 
@@ -12,15 +12,15 @@ The machine-readable allowlist is [`supported-drivers.json`](supported-drivers.j
 
 | NVIDIA open version | Suite version | Status | Distribution validation |
 | --- | --- | --- | --- |
-| 610.43.02 | 2.1.0 | Supported; RTX 30/40 dynamic small BAR1 remains preview | Debian 13 only |
-| 620.70.06 | 2.1.0 | Supported; full and dynamic BAR1 only (CMP unlock remains 610.43.02-only) | Debian 13 and Ubuntu 24.04 packaging and real DKMS builds; Ubuntu 24.04 provider replacement and A100 full BAR1 runtime |
-| 620.70.10 | 2.1.0 | Supported; full and dynamic BAR1 only (CMP unlock remains 610.43.02-only) | Debian 13 and Ubuntu 24.04 packaging and real DKMS builds; upstream patch-level update, no A100 runtime rerun |
+| 610.43.02 | 2.2.0 | Supported; RTX 30/40 dynamic small BAR1 remains preview | Debian 13 only |
+| 620.70.06 | 2.2.0 | Supported; full and dynamic BAR1 only (CMP unlock remains 610.43.02-only) | Debian 13 and Ubuntu 24.04 packaging and real DKMS builds; Ubuntu 24.04 provider replacement and A100 full BAR1 runtime |
+| 620.70.10 | 2.2.0 | Supported; full and dynamic BAR1 only (CMP unlock remains 610.43.02-only) | Debian 13 and Ubuntu 24.04 packaging and real DKMS builds; upstream patch-level update, no A100 runtime rerun |
 
 `supported-drivers.json` is the sole driver allowlist and metadata source: it owns the version key, default selection, source timestamp, and pinned provider/firmware package names. Patch order, per-patch SHA256 values, CMP availability, and source checks are selected per driver from [`patch-sets.json`](patch-sets.json). Preparation renders DKMS and module-check templates from the selected profile; the CMP adapter and package builder use the same metadata. `manifest.json` retains Suite-wide and CMP integrity metadata, not a second NVIDIA version. Third-party upstream files remain unmodified.
 
 Other NVIDIA versions are rejected. Adding a row requires a matching reviewed patch set in `patch-sets.json` and adapted source checks, not merely adding a version string. Kernel updates handled by DKMS do not add support for new NVIDIA driver versions.
 
-Suite and NVIDIA versions are separate. DKMS identifies this build as `2.1.0+nvidia.610.43.02`; the universal deb version starts with `1:2.1.0+nvidia.610.43.02`, includes the package revision and a build identity derived from `version.mk` plus the ordered patch contents, and is identical on Debian and Ubuntu. The Debian epoch `1:` ensures upgrades from the old NVIDIA-version-first package scheme; it is not part of the Suite version or archive filename. Versioned stock-provider dependencies use the pinned NVIDIA distribution package versions.
+Suite and NVIDIA versions are separate. DKMS identifies this build as `2.2.0+nvidia.610.43.02`; the universal deb version starts with `1:2.2.0+nvidia.610.43.02`, includes the package revision and a build identity derived from `version.mk` plus the ordered patch contents, and is identical on Debian and Ubuntu. The Debian epoch `1:` ensures upgrades from the old NVIDIA-version-first package scheme; it is not part of the Suite version or archive filename. Versioned stock-provider dependencies use the pinned NVIDIA distribution package versions.
 
 For Debian/Ubuntu amd64 systems using a package-managed NVIDIA open DKMS driver. PF BAR Recover and PCI ACS Scope are independent projects and are not dependencies.
 
