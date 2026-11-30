@@ -61,5 +61,5 @@ class Takeover(unittest.TestCase):
   plan={'provider':dict(row,source=str(self.source)),'nvidia_records':[row],'driver_version':'620.70.06'}
   status='nvidia/620.70.06, 7.test, x86_64: installed\n'
   with patch.object(inst.subprocess,'check_output',side_effect=[status,'Remv nvidia-dkms-open [620.70.06-1ubuntu1]\n']),patch.object(inst,'packages',return_value={'nvidia-dkms-open':'620.70.06-1ubuntu1'}),patch.object(inst.subprocess,'run',return_value=subprocess.CompletedProcess([],0,stdout='nvidia-dkms-open: source\n')),patch.object(inst,'run')as run:
-   inst.install(self.root/'x.deb',plan,self.work,distro='ubuntu')
+   inst.install(self.root/'x.deb',plan,self.work)
   self.assertEqual(run.call_args.args[0][0],'apt-get')

@@ -13,10 +13,7 @@ import package
 
 control=subprocess.check_output(['dpkg-deb','-f',str(main)],text=True)
 driver=re.search(r'^Description: NVIDIA open ([0-9]+\.[0-9.]+)',control,re.M)[1]
-if len(sys.argv)>3:
-    distro=sys.argv[3]
-else:
-    distro=re.search(r'DKMS source for (debian|ubuntu)',control)[1]
+assert re.search(r'DKMS source for Debian and Ubuntu$',control,re.M)
 cmp=patch_set(driver).get('cmp',False)
 
 with archive(main,'--ctrl-tarfile')as t:
@@ -42,11 +39,16 @@ with archive(main,'--fsys-tarfile')as t:
 assert subprocess.check_output(['dpkg-deb','-f',str(main),'Version'],text=True).strip().startswith('1:'+RELEASE+'+nvidia.'+driver+'.')
 assert 'dkms (>='in control
 provides=re.search(r'^Provides: (.+)$',control,re.M)[1]
-provided={item.split(' (= ')[0].strip()for item in provides.split(', ')}
-assert provided and provided<=set(package.open_providers(driver,distro)),(provided,distro)
-assert re.search(r'^Replaces: '+re.escape(', '.join(provided))+r'$',control,re.M)
+provided={name:version for name,version in re.findall(r'([a-z0-9][a-z0-9+.-]+) \(= ([^)]+)\)',provides)}
+pinned=package.provided_packages(driver)
+assert provided==pinned,(provided,pinned)
+assert set(provided)=={'nvidia-kernel-open-dkms','nvidia-dkms-open'},provided
+replaces=re.search(r'^Replaces: (.+)$',control,re.M)[1]
+assert {item.strip()for item in replaces.split(',')}==set(provided),replaces
 deps=next(l for l in control.splitlines()if l.startswith('Depends:'))
-assert any(name+' (= 'in deps for name in package.firmware_candidates(driver,distro)),deps
+assert package.firmware_dependency(driver)in deps,deps
+for name,version in package.firmware_packages(driver):
+    assert name+' (= '+version+')'in deps,deps
 assert 'liblzma5'not in deps and 'libzstd1'not in deps and 'findutils'not in deps
 with archive(tools,'--fsys-tarfile')as t:
     names=t.getnames()
@@ -59,7 +61,7 @@ with archive(tools,'--ctrl-tarfile')as t:
     assert './postinst'not in t.getnames() and './prerm'not in t.getnames()
 tools_control=subprocess.check_output(['dpkg-deb','-f',str(tools)],text=True)
 tools_deps=next(x for x in tools_control.splitlines()if x.startswith('Depends:'))
-assert not any(name in tools_deps for name in package.firmware_candidates(driver,distro))
+assert not any(name in tools_deps for name,_ in package.firmware_packages(driver))
 assert 'nvidia-open-suite-dkms'not in tools_deps
 assert 'Suggests: nvidia-open-suite-dkms'in tools_control
-print('PASS: split payloads, generated dh_dkms scripts/dependency, distribution provider and conffile relationships ('+distro+', '+driver+')')
+print('PASS: split payloads, generated dh_dkms scripts/dependency, dual-distribution provider and conffile relationships ('+driver+')')
