@@ -1,11 +1,11 @@
 """Exercise original upstream scripts/config and the narrow source-only boundary."""
-import importlib.util,os,shutil,subprocess,sys,tarfile,tempfile,unittest,shlex
+import os,shutil,subprocess,sys,tarfile,tempfile,unittest,shlex
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tools'))
 import cmp_prepare
 
 class Upstream(unittest.TestCase):
- def test_original_files_and_patch_inventory_are_pinned(self):
+ def test_cmp_patch_inventory_is_pinned_without_upstream_file_list(self):
   meta,upstream=cmp_prepare.verify()
   self.assertNotIn('upstream_files',meta)
   self.assertEqual(set(meta['patch_order']),{p.name for p in (upstream/'driver/patches').glob('*.patch')})

@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Compile the actual per-device parser and verify opt-in group isolation."""
-import argparse,ast,re,subprocess,tempfile
+import argparse,re,subprocess,tempfile
 from pathlib import Path
 p=argparse.ArgumentParser();p.add_argument('--source',type=Path,required=True);a=p.parse_args()
 s=(a.source/'kernel-open/nvidia/os-registry.c').read_text()

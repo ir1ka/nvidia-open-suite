@@ -1,5 +1,4 @@
 """Source nesting must preserve the installed toolkit's importable layout."""
-import importlib.util
 import subprocess
 import sys
 import tempfile
