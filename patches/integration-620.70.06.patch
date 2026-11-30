@@ -4,7 +4,7 @@
  #define TEGRA264_STRAP_NV_FUSE_CTRL_OPT_GPU 1U
  
  MODULE_LICENSE("Dual MIT/GPL");
-+MODULE_INFO(nvidia_open_suite, "2.2.0");
++MODULE_INFO(nvidia_open_suite, "2.2.1");
  
  MODULE_INFO(supported, "external");
  MODULE_VERSION(NV_VERSION_STRING);

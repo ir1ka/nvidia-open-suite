@@ -65,7 +65,7 @@
   "adaptations": {
     "driver/build.sh": "Private work copy only: source-preparation stop; skip root/header prerequisites and host uname in that mode. Upstream patch/config/profile code unchanged."
   },
-  "suite_version": "2.2.0",
+  "suite_version": "2.2.1",
   "suite_build_sha256": "3352b228b290c4a193a69dfb02f8a60578e86045e7beedbf54e6898aea81fd81",
   "dkms_conf_sha256": "0281a4a04570eb00fb0db4b53beda6a30564fb301f7090dbaaeca1dcfcfe7fc7",
   "check_modules_sha256": "71486e7bbc6e67500663e196f7e92885469b0c9a28316351622a775b0956ebd3",

@@ -12,12 +12,12 @@
         {
           "root": "suite",
           "path": "patches/integration.patch",
-          "sha256": "5b490acf04b80893cfd19ece075013868a578e41be76b07665f7d3bbedbef576"
+          "sha256": "57a6c25f6d739f14507c17e8a4be500ece780997a4c8162dd153605ad5283c58"
         },
         {
           "root": "component",
           "path": "patches/dynamic-bar1-p2p.patch",
-          "sha256": "2852d57e5b38fe6363ffce4d9afe733d43201a9433f1195ee85ab833427ae392"
+          "sha256": "7303252fbb9977220f76351806deb2a7833ebf0a2eb1bc77c8efbf4bab1b3d9b"
         }
       ],
       "bar1_patch": {
@@ -46,7 +46,7 @@
         {
           "root": "suite",
           "path": "patches/integration-620.70.06.patch",
-          "sha256": "16b715d7b157e8b569a74924392107b5c161e49a28f3d63e99c45702a15798d4"
+          "sha256": "72002a40b061e32d85994d3a482c46c04c74223fa2d75e8c9300d7551ece9fc8"
         },
         {
           "root": "component",
@@ -81,7 +81,7 @@
         {
           "root": "suite",
           "path": "patches/integration-620.70.10.patch",
-          "sha256": "16b715d7b157e8b569a74924392107b5c161e49a28f3d63e99c45702a15798d4"
+          "sha256": "72002a40b061e32d85994d3a482c46c04c74223fa2d75e8c9300d7551ece9fc8"
         },
         {
           "root": "component",
