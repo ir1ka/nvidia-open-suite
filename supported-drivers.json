@@ -119,6 +119,63 @@
           "nvidia-kernel-source-620-open"
         ]
       }
+    },
+    "620.70.10": {
+      "manifest": "manifest.json",
+      "source": {
+        "source_date_epoch": 1795996800
+      },
+      "status": "supported",
+      "tested_distribution": "Debian 13 and Ubuntu 24.04 (newest kernel headers, real DKMS builds); A100 full BAR1 runtime results from 620.70.06",
+      "default": false,
+      "distribution_revision": "1",
+      "packaging": {
+        "debian": {
+          "provides": [
+            {
+              "name": "nvidia-kernel-open-dkms",
+              "version": "620.70.10-1"
+            }
+          ],
+          "firmware": [
+            {
+              "name": "firmware-nvidia-gsp",
+              "version": "620.70.10-1"
+            }
+          ]
+        },
+        "ubuntu": {
+          "provides": [
+            {
+              "name": "nvidia-dkms-open",
+              "version": "620.70.10-1ubuntu1"
+            }
+          ],
+          "firmware": [
+            {
+              "name": "nvidia-firmware",
+              "version": "620.70.10-1ubuntu1"
+            }
+          ]
+        },
+        "conflicts": [
+          "nvidia-kernel-open-dkms",
+          "nvidia-dkms-open",
+          "nvidia-kernel-dkms",
+          "nvidia-dkms",
+          "nvidia-open-kernel-dkms",
+          "nvidia-dkms-620",
+          "nvidia-dkms-620-open",
+          "nvidia-bar1-p2p-dkms",
+          "nvidia-bar1-p2p-prebuilt"
+        ],
+        "source_packages": [
+          "nvidia-kernel-source",
+          "nvidia-kernel-source-open",
+          "nvidia-kernel-source-620",
+          "nvidia-kernel-source-620-open"
+        ]
+      }
     }
   }
 }

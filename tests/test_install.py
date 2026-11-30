@@ -57,9 +57,9 @@ class Takeover(unittest.TestCase):
    run.assert_not_called()
   self.assertFalse((self.work/'rollback').exists())
  def test_ubuntu_vendor_provider_is_replaced(self):
-  row=dict(self.plan['nvidia_records'][0],version='620.70.06')
-  plan={'provider':dict(row,source=str(self.source)),'nvidia_records':[row],'driver_version':'620.70.06'}
-  status='nvidia/620.70.06, 7.test, x86_64: installed\n'
-  with patch.object(inst.subprocess,'check_output',side_effect=[status,'Remv nvidia-dkms-open [620.70.06-1ubuntu1]\n']),patch.object(inst,'packages',return_value={'nvidia-dkms-open':'620.70.06-1ubuntu1'}),patch.object(inst.subprocess,'run',return_value=subprocess.CompletedProcess([],0,stdout='nvidia-dkms-open: source\n')),patch.object(inst,'run')as run:
+  row=dict(self.plan['nvidia_records'][0],version='620.70.10')
+  plan={'provider':dict(row,source=str(self.source)),'nvidia_records':[row],'driver_version':'620.70.10'}
+  status='nvidia/620.70.10, 7.test, x86_64: installed\n'
+  with patch.object(inst.subprocess,'check_output',side_effect=[status,'Remv nvidia-dkms-open [620.70.10-1ubuntu1]\n']),patch.object(inst,'packages',return_value={'nvidia-dkms-open':'620.70.10-1ubuntu1'}),patch.object(inst.subprocess,'run',return_value=subprocess.CompletedProcess([],0,stdout='nvidia-dkms-open: source\n')),patch.object(inst,'run')as run:
    inst.install(self.root/'x.deb',plan,self.work)
   self.assertEqual(run.call_args.args[0][0],'apt-get')

@@ -32,8 +32,11 @@ class PinnedProviders(unittest.TestCase):
    (('firmware-nvidia-gsp','610.43.02-1'),('nvidia-firmware','610.43.02-1ubuntu1'))),
   '620.70.06':(
    {'nvidia-kernel-open-dkms':'620.70.06-1','nvidia-dkms-open':'620.70.06-1ubuntu1'},
-   (('firmware-nvidia-gsp','620.70.06-1'),('nvidia-firmware','620.70.06-1ubuntu1')))}
- def test_all_four_distribution_combinations_are_pinned(self):
+   (('firmware-nvidia-gsp','620.70.06-1'),('nvidia-firmware','620.70.06-1ubuntu1'))),
+  '620.70.10':(
+   {'nvidia-kernel-open-dkms':'620.70.10-1','nvidia-dkms-open':'620.70.10-1ubuntu1'},
+   (('firmware-nvidia-gsp','620.70.10-1'),('nvidia-firmware','620.70.10-1ubuntu1')))}
+ def test_all_distribution_combinations_are_pinned(self):
   for driver,(provides,firmware)in self.EXPECTED.items():
    with self.subTest(driver=driver):
     self.assertEqual(package.provided_packages(driver),provides)
@@ -45,7 +48,7 @@ class PinnedProviders(unittest.TestCase):
   for driver,(_,firmware)in self.EXPECTED.items():
    self.assertEqual(package.firmware_dependency(driver),' | '.join(name+' (= '+version+')'for name,version in firmware))
  def test_conflicts_cover_both_distributions_but_never_firmware(self):
-  for driver,major in (('610.43.02','610'),('620.70.06','620')):
+  for driver,major in (('610.43.02','610'),('620.70.06','620'),('620.70.10','620')):
    with self.subTest(driver=driver):
     names=package.conflicts(driver)
     for name in ('nvidia-kernel-open-dkms','nvidia-dkms-open','nvidia-kernel-dkms','nvidia-dkms','nvidia-dkms-'+major,'nvidia-dkms-'+major+'-open'):
@@ -53,9 +56,10 @@ class PinnedProviders(unittest.TestCase):
     self.assertNotIn('firmware-nvidia-gsp',names)
     self.assertNotIn('nvidia-firmware',names)
  def test_source_owners_cover_both_distributions(self):
-  names=package.source_packages('620.70.06')
-  for name in ('nvidia-kernel-source','nvidia-kernel-source-open','nvidia-kernel-source-620','nvidia-kernel-source-620-open'):
-   self.assertIn(name,names)
+  for driver in ('620.70.06','620.70.10'):
+   names=package.source_packages(driver)
+   for name in ('nvidia-kernel-source','nvidia-kernel-source-open','nvidia-kernel-source-620','nvidia-kernel-source-620-open'):
+    self.assertIn(name,names)
  def test_packaging_never_queries_host_packages(self):
   with patch.object(package.subprocess,'run',side_effect=AssertionError('host query')):
    for driver in self.EXPECTED:

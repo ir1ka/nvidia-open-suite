@@ -28,6 +28,8 @@ class ToolkitLayout(unittest.TestCase):
    self.assertTrue((destination/'nvidia-bar1-p2p/patches/dynamic-bar1-p2p.patch').is_file())
    self.assertTrue((destination/'nvidia-bar1-p2p/patches/full-bar1-p2p-620.70.06.patch').is_file())
    self.assertTrue((destination/'nvidia-bar1-p2p/patches/dynamic-bar1-p2p-620.70.06.patch').is_file())
+   self.assertTrue((destination/'nvidia-bar1-p2p/patches/full-bar1-p2p-620.70.10.patch').is_file())
+   self.assertTrue((destination/'nvidia-bar1-p2p/patches/dynamic-bar1-p2p-620.70.10.patch').is_file())
    self.assertTrue((destination/'nvidia-open-suite/patch-sets.json').is_file())
    self.assertTrue((destination/'nvidia-bar1-p2p/tests/dynamic_uvm_fixture.c').is_file())
    self.assertFalse((destination/'nvidia-open-suite/components').exists())
