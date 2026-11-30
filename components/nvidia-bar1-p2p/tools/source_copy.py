@@ -23,9 +23,22 @@ def source_version(source):
     if not match:raise ValueError('Missing NVIDIA_VERSION in full open source')
     return match.group(1)
 
-def prepare_local(source,destination,patch_paths=None,finalize=None,metadata_name="nvidia-suite-source.json",prepare_hook=None):
+def patch_set(version):
+    path=suite/'patch-sets.json'
+    sets=json.loads(path.read_text()).get('sets',{})if path.is_file()else{}
+    if version not in sets:raise ValueError('Unvalidated NVIDIA version: '+version)
+    return sets[version]
+
+def patch_path(item):
+    return (ROOT if item.get('root')=='component'else suite)/item['path']
+
+def prepare_local(source,destination,patch_paths=None,finalize=None,metadata_name="nvidia-suite-source.json",prepare_hook=None,checks=None):
     source=source.resolve();destination=destination.resolve()
-    if source_version(source)!=VENDOR['driver_version']:raise ValueError('Unvalidated NVIDIA version: '+source_version(source))
+    version=source_version(source)
+    try:vendor=registry.profile(version)['source']
+    except ValueError as error:raise ValueError('Unvalidated NVIDIA version: '+version) from error
+    selected=patch_set(version)
+    if checks is None:checks=[ROOT/'tests'/name for name in selected.get('bar1_checks',[])]
     if any((source/name).exists()for name in ('full-bar1-source.json','nvidia-suite-source.json')):raise ValueError('Already patched source: use the Suite package builder or supply original source')
     if destination.exists()or source==destination or source in destination.parents:raise ValueError('Use a new destination outside the source tree')
     destination.parent.mkdir(parents=True,exist_ok=True)
@@ -42,20 +55,19 @@ def prepare_local(source,destination,patch_paths=None,finalize=None,metadata_nam
         for path in stage.rglob('*'):
             if path.is_file():path.chmod(path.stat().st_mode|0o200)
         preparation=prepare_hook(stage)if prepare_hook is not None else {}
-        patch=ROOT/'patches/full-bar1-p2p.patch'
-        chain=list(patch_paths)if patch_paths is not None else [patch]
+        chain=list(patch_paths)if patch_paths is not None else [patch_path(selected['bar1_patch'])]
         for item in chain:
             try:
                 run(['patch','--no-backup-if-mismatch','--dry-run','--batch','--fuzz=0','--forward','-p1','-i',item],cwd=stage)
                 run(['patch','--no-backup-if-mismatch','--batch','--fuzz=0','--forward','-p1','-i',item],cwd=stage)
             except subprocess.CalledProcessError as error:
                 raise ValueError('Patch '+str(item)+' failed: source may not match, may conflict with existing patches, or may contain precompiled RM binaries instead of the required source. See patch output above.') from error
-        for test in ('check_driver.py','check_registry.py','check_lifetime.py'):
-            run([sys.executable,ROOT/'tests'/test,'--source',stage])
+        for test in checks:
+            run([sys.executable,test,'--source',stage])
         extra=finalize(stage)if finalize is not None else {}
-        meta=dict(VENDOR,origin='installed-source',original_source=str(source),
+        meta=dict(vendor,origin='installed-source',original_source=str(source),patch_set=version,
                   original_files=baseline,original_tree_sha256=hashlib.sha256(json.dumps(baseline,sort_keys=True).encode()).hexdigest(),
-                  patch_sha256=hashlib.sha256(patch.read_bytes()).hexdigest(),prepared_files=manifest(stage))
+                  patch_sha256=hashlib.sha256(chain[0].read_bytes()).hexdigest()if chain else None,prepared_files=manifest(stage))
         meta.update(preparation)
         meta.update(extra)
         if patch_paths is not None:meta['patch_chain']=[{'name':str(p), 'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}for p in chain]

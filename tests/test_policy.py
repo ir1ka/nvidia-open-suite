@@ -52,7 +52,8 @@ class Detection(unittest.TestCase):
  def test_pinned_patch_integrity(self):
   for name in source.META['patch_order']:self.assertEqual(source.digest(ROOT/'vendor/cmpunlocker/driver/patches'/name),source.META['patches'][name]['sha256'])
   self.assertEqual(len(source.META['patch_order']),14)
-  self.assertEqual(source.digest(ROOT/'patches/integration.patch'),source.META['integration_sha256'])
+  for spec in source.patch_sets().values():
+   for item in spec['patches']:self.assertEqual(source.digest(source.patch_path(item)),item['sha256'])
 
 class SourceDiscovery(unittest.TestCase):
  def setUp(self):
@@ -68,19 +69,19 @@ class SourceDiscovery(unittest.TestCase):
   with patch.object(source,'fetch_original',return_value=self.root/'official')as fetch:
    result,origin=source.acquire(self.plan,self.work)
   self.assertEqual(result,self.root/'official');self.assertEqual(origin,'official-download')
-  fetch.assert_called_once_with(None,self.work)
+  fetch.assert_called_once_with(None,self.work,'610.43.02')
  def test_multiple_local_trees_do_not_change_default(self):
   self.full('nvidia-a');self.full('nvidia-b')
   with patch.object(source,'fetch_original')as fetch:source.acquire(self.plan,self.work)
-  fetch.assert_called_once_with(None,self.work)
+  fetch.assert_called_once_with(None,self.work,'610.43.02')
  def test_offline_archive_is_explicit_and_verified(self):
   with patch.object(source,'fetch_original')as fetch:
    _,origin=source.acquire(self.plan,self.work,archive=Path('/offline.tar.gz'))
-  self.assertEqual(origin,'official-archive');fetch.assert_called_once_with(Path('/offline.tar.gz'),self.work)
+  self.assertEqual(origin,'official-archive');fetch.assert_called_once_with(Path('/offline.tar.gz'),self.work,'610.43.02')
  def test_prior_suite_install_does_not_prevent_download(self):
   original=self.full('nvidia-original');(self.partial/'nvidia-suite-source.json').write_text(json.dumps({'original_source':str(original)}))
   with patch.object(source,'fetch_original')as fetch:source.acquire(self.plan,self.work)
-  fetch.assert_called_once_with(None,self.work)
+  fetch.assert_called_once_with(None,self.work,'610.43.02')
  def test_explicit_source_is_an_opt_in_override(self):
   original=self.full('nvidia-original')
   with patch.object(source,'fetch_original')as fetch:

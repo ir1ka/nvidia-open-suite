@@ -21,7 +21,7 @@ def p2p_app():
 def make_package(a,install=False):
     import source,package
     plan=source.build_plan(a.driver_version,a.kernel,require_installed=install)
-    versions,firmware=package.target_metadata(a.provide_version,getattr(a,'firmware_package',None),detect=plan['mode']=='installed-driver')
+    versions,firmware=package.target_metadata(a.provide_version,getattr(a,'firmware_package',None),detect=plan['mode']=='installed-driver',driver=plan['driver_version'])
     work=a.work.resolve()
     if work==Path('/')or any(work==Path(x)or Path(x)in work.parents for x in ('/etc','/usr','/lib','/boot','/sys','/proc','/dev','/var/lib/dkms')):raise ValueError('Use a separate non-system work directory')
     provider_source=Path(plan['provider']['source']).resolve()

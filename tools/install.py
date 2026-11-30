@@ -5,12 +5,12 @@ from pathlib import Path
 from source import DRIVER,dkms_records
 INSTALL_LOCK=Path('/run/lock/nvidia-open-suite-install.lock')
 MODULES_ROOT=Path('/lib/modules')
-from package import CONFLICTS
+from package import conflicts
 
 def run(args,**kw):return subprocess.run(list(map(str,args)),check=True,**kw)
-def packages():
+def packages(package_conflicts=None):
     found={}
-    for name in CONFLICTS:
+    for name in package_conflicts or conflicts(DRIVER):
         result=subprocess.run(['dpkg-query','-W','-f=${db:Status-Status}\t${Version}',name],capture_output=True,text=True)
         if result.returncode==0 and result.stdout.startswith('installed\t'):found[name]=result.stdout.split('\t')[1].strip()
     return found
@@ -21,6 +21,8 @@ def install(deb,plan,work):
     if os.geteuid()!=0:raise ValueError('install requires root; prepare is non-system-mutating')
     with INSTALL_LOCK.open('a')as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        driver=plan.get('driver_version',DRIVER)
+        conflict_names=conflicts(driver)
         original=plan['provider'];key=(original['module'],original['version'])
         before=dkms_records(subprocess.check_output(['dkms','status'],text=True))
         expected={(r['module'],r['version'],r['kernel'],r['arch'],r['state'])for r in plan['nvidia_records']}
@@ -32,14 +34,14 @@ def install(deb,plan,work):
         simulation=subprocess.check_output(['apt-get','-s','install',str(deb)],text=True)
         print(simulation,flush=True)
         for line in simulation.splitlines():
-            if line.startswith('Remv ')and line.split()[1].split(':')[0]not in CONFLICTS:
+            if line.startswith('Remv ')and line.split()[1].split(':')[0]not in conflict_names:
                 raise ValueError('Unexpected package removal; refusing takeover: '+line)
-        installed_packages=packages()
+        installed_packages=packages(conflict_names)
         owned=subprocess.run(['dpkg-query','-S',str(Path(original['source'])/'dkms.conf')],capture_output=True,text=True)
         owners={name.strip().split(':')[0]for name in owned.stdout.split(': ',1)[0].split(',')}if owned.returncode==0 else set()
-        source_package='nvidia-kernel-source-'+DRIVER.split('.')[0]
+        source_package='nvidia-kernel-source-'+driver.split('.')[0]
         source_only={source_package,source_package+'-open'}
-        unknown=owners-set(CONFLICTS)-source_only-{'nvidia-open-suite-dkms'}
+        unknown=owners-set(conflict_names)-source_only-{'nvidia-open-suite-dkms'}
         if unknown:raise ValueError('Unadapted original source package owner; review takeover before proceeding: '+', '.join(sorted(unknown)))
 
         managed=bool(owners)and(bool(installed_packages)or 'nvidia-open-suite-dkms'in owners)

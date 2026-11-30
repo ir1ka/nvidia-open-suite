@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**发行版验证范围：目前仅在 Debian 13 上测试过。其他发行版（包括 Ubuntu）尚未验证。
+**发行版验证范围：Suite 打包在 Debian 13 上验证；610.43.02 profile 的 P2P/动态功能在 Debian 13 上验证；620.70.06 的 full BAR1 路径在 Ubuntu 24.04（内核 6.8.0-124-generic）A100 上验证。
 
 集成 NVIDIA open 驱动的 CMP 解锁与 PCIe P2P。项目统一在 `main` 维护，使用 Suite 自有版本号（当前 **2.1.0**），未来发行标签采用 `v<Suite版本>`。历史驱动基线分支及标签保留为归档，不再作为并行开发分支。
 
@@ -13,10 +13,11 @@
 | NVIDIA open 版本 | Suite 版本 | 状态 | 发行版验证 |
 | --- | --- | --- | --- |
 | 610.43.02 | 2.1.0 | 支持；RTX 30/40 动态小 BAR1 仍为预览 | 仅 Debian 13 |
+| 620.70.06 | 2.1.0 | 支持；仅 full 与 dynamic BAR1（CMP 解锁仍限 610.43.02） | Debian 13 打包；A100 full BAR1 在 Ubuntu 24.04 |
 
-`supported-drivers.json` 是驱动配置的唯一来源，统一维护版本键、默认选择、源码时间戳和默认发行版修订号。准备阶段据此生成 DKMS 配置及模块检查脚本，CMP 适配器和打包器共享相同元数据。`manifest.json` 仅保留 Suite 与补丁完整性信息，不再重复定义 NVIDIA 版本；第三方上游文件保持原样。
+`supported-drivers.json` 是驱动白名单与元数据的唯一来源，统一维护版本键、默认选择、源码时间戳和默认发行版修订号。补丁顺序、逐补丁 SHA256、CMP 是否可用以及源码检查项由 [`patch-sets.json`](patch-sets.json) 按驱动版本选择。准备阶段据此生成 DKMS 配置及模块检查脚本，CMP 适配器和打包器共享相同元数据。`manifest.json` 仅保留 Suite 与 CMP 的完整性信息，不再重复定义 NVIDIA 版本；第三方上游文件保持原样。
 
-其他版本直接拒绝。新增版本需要适配并验证源码及补丁配置，不能仅添加版本号。DKMS 对内核更新的自动构建不代表支持新的 NVIDIA 驱动版本。
+其他版本直接拒绝。新增版本需要在 `patch-sets.json` 中提供已审阅的补丁集并适配源码检查，不能仅添加版本号。DKMS 对内核更新的自动构建不代表支持新的 NVIDIA 驱动版本。
 
 Suite 与 NVIDIA 分别编号。DKMS 版本为 `2.1.0+nvidia.610.43.02`，deb 版本以 `1:2.1.0+nvidia.610.43.02` 开头。Debian epoch `1:` 用于保证从旧的 NVIDIA 版本优先编号方式正常升级，不属于 Suite 版本或归档文件名。原驱动提供者的版本依赖仍使用 NVIDIA 发行版包版本。
 
@@ -41,7 +42,7 @@ cd nvidia-open-suite
 sudo apt install /var/tmp/nvidia-suite-build-01/packages/nvidia-open-suite-dkms_*.deb
 ```
 
-构建机没有 NVIDIA 驱动时，显式指定版本；当前只接受已适配的 610.43.02：
+构建机没有 NVIDIA 驱动时，显式指定版本；当前已适配 610.43.02 与 620.70.06：
 
 ```bash
 ./bin/nvidia-open-suite prepare --driver-version 610.43.02 \
@@ -49,6 +50,8 @@ sudo apt install /var/tmp/nvidia-suite-build-01/packages/nvidia-open-suite-dkms_
   --firmware-package firmware-nvidia-gsp=610.43.02-1 \
   --work /var/tmp/nvidia-suite-build-02
 ```
+
+620.70.06 使用相同形式并指定 `--driver-version 620.70.06`；该 profile 不应用 cmpunlocker。
 
 默认本机构建通过 `dpkg-query` 分别读取已安装的 `nvidia-kernel-open-dkms` 和 `firmware-nvidia-gsp` 的完整版本（含 epoch、发行版修订号），不要求两者相同。显式参数优先。使用 `--driver-version` 跨系统构建时，必须同时指定 `--provide-version nvidia-kernel-open-dkms=VERSION` 和 `--firmware-package PACKAGE=VERSION`，不会读取构建机包版本。原包未安装（包括已被 Suite 替代）时须显式指定，不能猜测版本。
 
@@ -98,12 +101,13 @@ CMP 补丁随新模块在匹配设备后续初始化时生效；P2P 默认允许
 
 | 功能 | 范围 |
 | --- | --- |
-| cmpunlocker | 固定上游 commit 的原样脚本、constants.yaml 与 14 项原样补丁；按 CMP `10de:20c2` / `10de:2082` 选择 64GB/40GB profile，不按当前机器库存固化 |
-| PCIe P2P | 不按 A100 型号限定；公共静态 BAR1 路径两端均开启、BAR1 ≥ 完整 FB 地址空间、静态映射成功、非 MIG/VF，并保留原生 NVLink 优先级 |
+| cmpunlocker | 仅 610.43.02 profile；固定上游 commit 的原样脚本、constants.yaml 与 14 项原样补丁；按 CMP `10de:20c2` / `10de:2082` 选择 64GB/40GB profile，不按当前机器库存固化 |
+| Full BAR1 PCIe P2P | 610.43.02 与 620.70.06；公共静态 BAR1 路径两端均开启、BAR1 ≥ 完整 FB 地址空间、静态映射成功、非 MIG/VF，并保留原生 NVLink 优先级 |
+| Dynamic 小 BAR1 PCIe P2P | 610.43.02 与 620.70.06 构建均包含该补丁；默认关闭；RTX 30/40 仍无实机验证 |
 
 P2P 启用不会伪造硬件兼容性；小 BAR1、MIG/VF 等不合格设备保持受保护。CMP 补丁含固件引导、寄存器与显存几何修改，不修改 GPU Flash。**其中 ECC reporting 会合成/覆盖状态，显示 enabled/scrubComplete 或 infoROM 版本不能证明真实 ECC 正确性或健康状态。**
 
-prepare 直接执行上游 driver/build.sh 的 prepare-only 工作副本；不执行上游 install.sh。安装默认启用 Gen2 开机 retrain 服务，但不在当前会话启动；不配置 IOMMU、ACS、VFIO、PCI reset、直通或驱动热重载。驱动内 CMP Gen2 retrain 仍属于固定补丁集，会在相应设备初始化时执行。
+610.43.02 profile 的 prepare 直接执行上游 driver/build.sh 的 prepare-only 工作副本，不执行上游 install.sh，安装默认启用 Gen2 开机 retrain 服务但不在当前会话启动；620.70.06 profile 跳过 cmpunlocker，不安装 Gen2 服务；不配置 IOMMU、ACS、VFIO、PCI reset、直通或驱动热重载。驱动内 CMP Gen2 retrain 仍属于固定补丁集，会在相应设备初始化时执行。
 
 
 ## P2P 全局与逐设备配置
@@ -164,7 +168,7 @@ options nvidia NVreg_RMDynamicBar1P2P=1
 | GeForce RTX 40 系列（AD10x） | **预览支持**；新增 Ada 动态准入；没有实机验证 |
 | RTX 4090 48GB（AD102，改装显存） | **预期支持，预览功能**；无此型号测试环境、未经实机验证；要求驱动正确识别显存，且满足动态小 BAR1 的全部准入条件 |
 
-上述 A100/2080 Ti 是此前版本的实机结果，本次 30/40 系列扩展未做 GPU 运行测试。所有设备仍须满足窗口预算、非静态小 BAR1、非 VF/MIG/机密计算等限制；不支持的架构继续拒绝。不同型号或跨架构配对不在已验证范围，不能从表中推断互通；full BAR1 路径与准入条件不变。
+上述 A100/2080 Ti 是此前 610.43.02 版本的实机结果。620.70.06 包含移植后的 dynamic 补丁，已通过编译与源码 fixture，但未做 620 实机运行验证；30/40 系列扩展也未做 GPU 运行测试。所有设备仍须满足窗口预算、非静态小 BAR1、非 VF/MIG/机密计算等限制；不支持的架构继续拒绝。不同型号或跨架构配对不在已验证范围，不能从表中推断互通；full BAR1 路径与准入条件不变。
 
 配置在后续加载模块时读取，不会在线修改已加载驱动。按发行版要求更新 initramfs，并在维护窗口切换模块。原版 NVIDIA 驱动不会因增加这些参数而获得补丁功能。
 
@@ -174,11 +178,12 @@ options nvidia NVreg_RMDynamicBar1P2P=1
 
 ## 构建与测试
 
-prepare 需要 Python 3、Bash、Git、patch、make、C/C++ 编译器、debhelper、dh-sequence-dkms。DKMS 构建另需目标内核 headers；用户态和 GSP 必须匹配 610.43.02。GPU 测试程序需要 CUDA toolkit；普通 `make check` 不加载驱动或更改设备。
+prepare 需要 Python 3、Bash、Git、patch、make、C/C++ 编译器、debhelper、dh-sequence-dkms。DKMS 构建另需目标内核 headers；用户态和 GSP 必须匹配所选驱动版本（610.43.02 或 620.70.06）。GPU 测试程序需要 CUDA toolkit；普通 `make check` 不加载驱动或更改设备。
 
 ```sh
 make check
 make check-source SOURCE=/path/to/prepared/source
+make check-source-620 SOURCE=/path/to/prepared/620/source
 ```
 
 DKMS 更新内核后自动尝试重编译；缺少 headers、接口不兼容或签名不被信任仍可能失败。Secure Boot 的签名由目标系统 DKMS/密钥配置负责。安装包不包含私钥或专有 NVIDIA 用户态/GSP 固件。
@@ -186,7 +191,8 @@ DKMS 更新内核后自动尝试重编译；缺少 headers、接口不兼容或�
 ### 维护中的构建与测试入口
 
 - `make check`：非特权单元测试及源码复制检查，包含安装后的工具包布局。
-- `make check-source SOURCE=/path/to/prepared/source`：源码级测试，不加载驱动。
+- `make check-source SOURCE=/path/to/prepared/source`：610 源码级测试，不加载驱动。
+- `make check-source-620 SOURCE=/path/to/prepared/source`：620 源码级测试（driver/registry/lifetime/dynamic），不加载驱动。
 - `tests/container-dynamic-build.sh`：在临时容器内准备 deb 并编译五个模块。指定 `TARGET_KERNEL`、`TARGET_HEADERS`、`SOURCE_ARCHIVE`、`PROVIDE_VERSION` 和 `FIRMWARE_PACKAGE`；可选的 `DRIVER_VERSION` 默认从版本列表读取。将仓库挂载到 `/source`、空输出目录挂载到 `/out`，并提供目标头文件及构建依赖。不需要安装驱动或访问 GPU。
 - `tests/check_debs.py DRIVER.deb TOOLS.deb`：只读检查包内容及维护脚本，不安装。
 - `tests/container-apt-provider.sh`：使用模拟 DKMS 的可选 APT 归属及替换回归测试，仅限临时容器，不属于普通源码检查。
@@ -198,7 +204,7 @@ DKMS 更新内核后自动尝试重编译；缺少 headers、接口不兼容或�
 ## 第三方依赖与署名
 
 - 必需上游：[amoghmunikote/cmpunlocker](https://github.com/amoghmunikote/cmpunlocker)，固定提交 `2c7e2ecd7944e791fec040d2680036beb4a9327b`，GPL v2，位于 `vendor/cmpunlocker`。使用上游准备脚本、14 项补丁、常量和 Gen2 行为；仅在工作副本加入 prepare-only 适配，再叠加 Suite 补丁。不执行其安装器、GRUB 或 passthrough 部署。不需要另装 cmpunlocker deb。原始 LICENSE 和 CREDITS 保留。
-- 驱动源码：[NVIDIA/open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules)，610.43.02。发行版本在 `supported-drivers.json`，官方 GitHub URL 根据版本号生成；许可证在 `licenses/NVIDIA-COPYING`，保留各文件原始署名。
+- 驱动源码：[NVIDIA/open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules)，610.43.02 与 620.70.06。发行版本在 `supported-drivers.json`，官方 GitHub URL 根据版本号生成；许可证在 `licenses/NVIDIA-COPYING`，保留各文件原始署名。
 - 动态映射参考：[Duanyll/open-gpu-kernel-modules](https://github.com/Duanyll/open-gpu-kernel-modules/tree/8edb5f6c36f39a45cb6df0b8ac19bd42ece80235)，参考 allocation-relative encoder/call-site 方法，窗口管理及守卫由 Suite 重写；不是运行依赖。上游 COPYING 保留 NVIDIA MIT/GPLv2 说明。
 
 本项目并非 NVIDIA 或 cmpunlocker 官方发行。Suite 自有集成代码采用 GPL v2；上游代码保留其原始许可证。上游依赖自身附带的文件保留原样，供校验和重现，不代表本项目的开发历史。

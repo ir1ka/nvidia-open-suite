@@ -2,7 +2,7 @@
 
 **English** | [Chinese](README.zh-CN.md)
 
-**Distribution validation:** Tested only on Debian 13. Other distributions, including Ubuntu, have not been validated.
+**Distribution validation:** Suite packaging is validated on Debian 13. The 610.43.02 profile was validated on Debian 13; the 620.70.06 full-BAR1 path was validated on Ubuntu 24.04 (kernel 6.8.0-124-generic) with A100.
 
 CMP unlocking and PCIe P2P integration for NVIDIA open drivers. Suite is maintained on `main` with its own version (**2.1.0**); future release tags use `v<suite-version>`. Historical driver-baseline branches and tags remain available as archives, not parallel development branches.
 
@@ -13,10 +13,11 @@ The machine-readable allowlist is [`supported-drivers.json`](supported-drivers.j
 | NVIDIA open version | Suite version | Status | Distribution validation |
 | --- | --- | --- | --- |
 | 610.43.02 | 2.1.0 | Supported; RTX 30/40 dynamic small BAR1 remains preview | Debian 13 only |
+| 620.70.06 | 2.1.0 | Supported; full and dynamic BAR1 only (CMP unlock remains 610.43.02-only) | Debian 13 packaging; A100 full BAR1 on Ubuntu 24.04 |
 
-`supported-drivers.json` is the sole driver configuration source: it owns the version key, default selection, source timestamp, and default distribution revision. Preparation renders DKMS and module-check templates from it; the CMP adapter and package builder use the same metadata. `manifest.json` retains Suite/patch integrity metadata, not a second NVIDIA version. Third-party upstream files remain unmodified.
+`supported-drivers.json` is the sole driver allowlist and metadata source: it owns the version key, default selection, source timestamp, and default distribution revision. Patch order, per-patch SHA256 values, CMP availability, and source checks are selected per driver from [`patch-sets.json`](patch-sets.json). Preparation renders DKMS and module-check templates from the selected profile; the CMP adapter and package builder use the same metadata. `manifest.json` retains Suite-wide and CMP integrity metadata, not a second NVIDIA version. Third-party upstream files remain unmodified.
 
-Other NVIDIA versions are rejected. Adding a row requires adapting and validating the source/patch profile, not merely adding a version string. Kernel updates handled by DKMS do not add support for new NVIDIA driver versions.
+Other NVIDIA versions are rejected. Adding a row requires a matching reviewed patch set in `patch-sets.json` and adapted source checks, not merely adding a version string. Kernel updates handled by DKMS do not add support for new NVIDIA driver versions.
 
 Suite and NVIDIA versions are separate. DKMS identifies this build as `2.1.0+nvidia.610.43.02`; deb versions start with `1:2.1.0+nvidia.610.43.02`. The Debian epoch `1:` ensures upgrades from the old NVIDIA-version-first package scheme; it is not part of the Suite version or archive filename. Versioned stock-provider dependencies still use the NVIDIA distribution package version.
 
@@ -50,7 +51,7 @@ On a build host without the driver, specify the supported version explicitly:
   --work /var/tmp/nvidia-suite-build-02
 ```
 
-Use each target package's full version, including its epoch and distribution revision. Default local preparation reads installed `nvidia-kernel-open-dkms` and `firmware-nvidia-gsp` independently with `dpkg-query`; their versions need not be equal. An explicit override takes precedence. With `--driver-version` (cross-system preparation), both `--provide-version nvidia-kernel-open-dkms=VERSION` and `--firmware-package PACKAGE=VERSION` are required; build-host package metadata is not used. Missing original-package metadata (including after Suite has replaced it) requires an explicit override, rather than guessing a version.
+Use the same form with `--driver-version 620.70.06` for the full/dynamic-BAR1 profile; that profile does not apply cmpunlocker. Use each target package's full version, including its epoch and distribution revision. Default local preparation reads installed `nvidia-kernel-open-dkms` and `firmware-nvidia-gsp` independently with `dpkg-query`; their versions need not be equal. An explicit override takes precedence. With `--driver-version` (cross-system preparation), both `--provide-version nvidia-kernel-open-dkms=VERSION` and `--firmware-package PACKAGE=VERSION` are required; build-host package metadata is not used. Missing original-package metadata (including after Suite has replaced it) requires an explicit override, rather than guessing a version.
 
 ### Driver source acquisition
 
@@ -93,12 +94,13 @@ Suite does not reboot or hot-reload NVIDIA during installation. Original provide
 
 | Feature | Scope |
 | --- | --- |
-| cmpunlocker | Pinned upstream scripts, constants, and all 14 patches; select 64GB/40GB profiles for CMP `10de:20c2` / `10de:2082`, independently of build-host inventory |
-| Full BAR1 PCIe P2P | Both endpoints opt in, BAR1 covers the complete framebuffer address space, static mapping succeeds, and eligibility checks pass; native NVLink retains priority |
+| cmpunlocker | 610.43.02 profile only; pinned upstream scripts, constants, and all 14 patches; select 64GB/40GB profiles for CMP `10de:20c2` / `10de:2082`, independently of build-host inventory |
+| Full BAR1 PCIe P2P | 610.43.02 and 620.70.06; both endpoints opt in, BAR1 covers the complete framebuffer address space, static mapping succeeds, and eligibility checks pass; native NVLink retains priority |
+| Dynamic small BAR1 PCIe P2P | 610.43.02 and 620.70.06 builds include the patch; disabled by default; RTX 30/40 hardware remains unvalidated |
 
 P2P configuration does not manufacture hardware compatibility. Unsupported small-BAR devices and VF/MIG configurations remain protected. CMP patches modify firmware boot, registers, and memory geometry, but do not flash GPU firmware. **ECC reporting patches synthesize or override reported state: enabled/scrubComplete or infoROM version output does not establish actual ECC correctness or hardware health.**
 
-Preparation directly runs a prepare-only working copy of upstream `driver/build.sh`, not upstream `install.sh`. The package enables the Gen2 boot retrain service by default but does not start it in the current session. It does not configure GRUB, IOMMU, ACS, VFIO, PCI reset, passthrough, or driver hot-reloading. The upstream in-driver CMP Gen2 retrain patch also remains part of the pinned patch set and runs during applicable device initialization.
+For the 610.43.02 profile, preparation directly runs a prepare-only working copy of upstream `driver/build.sh`, not upstream `install.sh`, and the package enables the Gen2 boot retrain service by default without starting it in the current session. The 620.70.06 profile skips cmpunlocker and ships no Gen2 service. It does not configure GRUB, IOMMU, ACS, VFIO, PCI reset, passthrough, or driver hot-reloading. The upstream in-driver CMP Gen2 retrain patch also remains part of the pinned patch set and runs during applicable device initialization.
 
 ## Global and per-device full BAR1 policy
 
@@ -153,7 +155,7 @@ The dynamic path is disabled by default and admits Ampere, Ada, and TU102, retai
 | GeForce RTX 40 series (AD10x) | **Preview**; Ada admission added; no hardware validation |
 | RTX 4090 48GB (AD102, modified VRAM) | **Expected support, preview only**; no test hardware or hardware validation. The driver must correctly recognize VRAM and all dynamic small BAR1 eligibility checks must pass |
 
-A100/RTX 2080 Ti results are from earlier versions. The RTX 30/40 extension received static analysis and compilation checks only, with no new GPU runtime tests. These checks do not establish CUDA/GSP acceptance, performance, or stability on untested cards. Every device remains subject to window budgeting and eligibility checks, including rejection of unsupported static-small-BAR, VF/MIG, confidential-computing, and architecture configurations. Cross-model or cross-architecture interoperability must not be inferred from the table. The existing full BAR1 path and its guards are unchanged.
+A100/RTX 2080 Ti results are from earlier 610.43.02 versions. 620.70.06 includes the ported dynamic patch and passes compilation plus the source fixtures, but no 620 GPU runtime validation was performed. The RTX 30/40 extension received static analysis and compilation checks only, with no new GPU runtime tests. These checks do not establish CUDA/GSP acceptance, performance, or stability on untested cards. Every device remains subject to window budgeting and eligibility checks, including rejection of unsupported static-small-BAR, VF/MIG, confidential-computing, and architecture configurations. Cross-model or cross-architecture interoperability must not be inferred from the table. The existing full BAR1 path and its guards are unchanged.
 
 Changes take effect on a later module load. Update initramfs according to the distribution and schedule the driver transition during a maintenance window. Unpatched drivers do not gain this functionality from configuration alone.
 
@@ -163,11 +165,12 @@ During a maintenance window, remove Suite through APT and reinstall the distribu
 
 ## Build and checks
 
-Preparation requires Python 3, Bash, Git, patch, make, C/C++ compilers, debhelper, and dh-sequence-dkms. DKMS compilation also requires target kernel headers. User-space and GSP versions must match 610.43.02. GPU test programs require the CUDA toolkit; ordinary `make check` does not load drivers or change devices.
+Preparation requires Python 3, Bash, Git, patch, make, C/C++ compilers, debhelper, and dh-sequence-dkms. DKMS compilation also requires target kernel headers. User-space and GSP versions must match the selected driver version (610.43.02 or 620.70.06). GPU test programs require the CUDA toolkit; ordinary `make check` does not load drivers or change devices.
 
 ```sh
 make check
 make check-source SOURCE=/path/to/prepared/source
+make check-source-620 SOURCE=/path/to/prepared/620/source
 ```
 
 DKMS attempts automatic rebuilds after kernel updates. Missing headers, incompatible interfaces, or untrusted signatures can still prevent use. Secure Boot signing follows the target system's DKMS/key configuration. Packages contain no private signing keys or proprietary NVIDIA user-space/GSP firmware.
@@ -219,7 +222,7 @@ The [hardware test guide](https://github.com/ir1ka/nvidia-open-suite/blob/main/t
 ## Dependencies and attribution
 
 - Required upstream: [amoghmunikote/cmpunlocker](https://github.com/amoghmunikote/cmpunlocker), pinned commit `2c7e2ecd7944e791fec040d2680036beb4a9327b`, GPL v2, in `vendor/cmpunlocker`. Suite uses its preparation script, all 14 patches, constants, and Gen2 behavior, adding prepare-only adaptation in a working copy before Suite patches. Its installer, GRUB modifications, and passthrough deployment are not run. No separate cmpunlocker deb is required. Original LICENSE and CREDITS files are preserved.
-- Driver source: [NVIDIA/open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules), 610.43.02. The release version is recorded in `supported-drivers.json`; the official GitHub URL is derived from that version; licensing is preserved in `licenses/NVIDIA-COPYING` and individual source files.
+- Driver source: [NVIDIA/open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules), 610.43.02 and 620.70.06. The release version is recorded in `supported-drivers.json`; the official GitHub URL is derived from that version; licensing is preserved in `licenses/NVIDIA-COPYING` and individual source files.
 - Dynamic mapping reference: [Duanyll/open-gpu-kernel-modules](https://github.com/Duanyll/open-gpu-kernel-modules/tree/8edb5f6c36f39a45cb6df0b8ac19bd42ece80235). Suite references its allocation-relative encoder/call-site approach, with rewritten window management and guards; it is not a runtime dependency. Upstream COPYING retains NVIDIA's MIT/GPLv2 terms.
 
 This is not an official NVIDIA or cmpunlocker distribution. Suite integration code is GPL v2; upstream files retain their original licenses and attribution. Bundled upstream material is retained for verification and reproducibility, not as this project's development history.

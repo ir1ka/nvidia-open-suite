@@ -10,6 +10,16 @@
       "tested_distribution": "Debian 13",
       "default": true,
       "distribution_revision": "1"
+    },
+    "620.70.06": {
+      "manifest": "manifest.json",
+      "source": {
+        "source_date_epoch": 1795996800
+      },
+      "status": "supported",
+      "tested_distribution": "Ubuntu 24.04 (kernel 6.8.0-124-generic), A100 full BAR1",
+      "default": false,
+      "distribution_revision": "1"
     }
   }
 }
