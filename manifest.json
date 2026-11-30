@@ -65,13 +65,13 @@
   "adaptations": {
     "driver/build.sh": "Private work copy only: source-preparation stop; skip root/header prerequisites and host uname in that mode. Upstream patch/config/profile code unchanged."
   },
-  "suite_version": "2.1.0",
+  "suite_version": "2.2.0",
   "suite_build_sha256": "3352b228b290c4a193a69dfb02f8a60578e86045e7beedbf54e6898aea81fd81",
   "dkms_conf_sha256": "0281a4a04570eb00fb0db4b53beda6a30564fb301f7090dbaaeca1dcfcfe7fc7",
   "check_modules_sha256": "71486e7bbc6e67500663e196f7e92885469b0c9a28316351622a775b0956ebd3",
   "pf_architecture": "Independent project; no NVIDIA hook/source/module/package dependency or PF command",
   "boot_architecture": "Standard distribution NVIDIA/DKMS integration; no suite initramfs hook",
-  "package_revision": 3,
+  "package_revision": 1,
   "nvidia_copying_sha256": "d8e96d29bc323000e7ba56102d77c88226a7a3d0d94e2081cb4b071ae9de4a06",
   "cmp_prepare_only_sha256": "baf76c8f7a6a20477213c4b8272aa4b960ff76061ffd86e5333f548f74f51548",
   "dynamic_p2p_reference": {

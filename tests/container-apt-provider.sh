@@ -7,6 +7,8 @@ set -euo pipefail
 : "${DEB_PATH:?}"; : "${TOOLS_PATH:?}"; : "${OUT:=/out}"
 DRIVER=${DRIVER:-610.43.02}
 DISTRO=${DISTRO:-debian}
+SUITE_VERSION=$(dpkg-deb -f "$DEB_PATH" Version | sed -E 's/^[0-9]+://; s/\.pkg[0-9]+\.local\..*-[0-9]+$//')
+[ -n "$SUITE_VERSION" ]
 case "$DISTRO" in
  debian) PROVIDER=nvidia-kernel-open-dkms; PROVIDER_VERSION=$DRIVER-1; FIRMWARE=firmware-nvidia-gsp; FIRMWARE_VERSION=$DRIVER-1;;
  ubuntu) PROVIDER=nvidia-dkms-open; PROVIDER_VERSION=$DRIVER-1ubuntu1; FIRMWARE=nvidia-firmware; FIRMWARE_VERSION=$DRIVER-1ubuntu1;;
@@ -110,7 +112,7 @@ apt-get --yes install "$DEB_PATH" > "$OUT/apt-install.log" 2>&1
 [ "$(dpkg-query -W -f='${Status}' nvidia-open-suite-dkms)" = 'install ok installed' ]
 ! dpkg-query -W -f='${Status}' "$PROVIDER" 2>/dev/null | grep -q 'install ok installed'
 [ -z "$(dkms status -m nvidia -v "$DRIVER")" ]
-[ -n "$(dkms status -m nvidia-open-suite -v 2.1.0+nvidia."$DRIVER")" ]
+[ -n "$(dkms status -m nvidia-open-suite -v "$SUITE_VERSION")" ]
 [ ! -e /etc/nvidia-open-suite/p2p.json ]
 [ ! -e /etc/initramfs-tools/conf.d/nvidia-open-suite ]
 [ ! -e /usr/share/initramfs-tools/hooks/nvidia-open-suite ]
@@ -133,7 +135,7 @@ apt-get --yes remove nvidia-open-suite-tools > "$OUT/tools-remove.log" 2>&1
 [ ! -e /usr/sbin/nvidia-open-suite ]
 apt-get --yes remove nvidia-open-suite-dkms > "$OUT/remove.log" 2>&1
 [ -f /etc/modprobe.d/nvidia-open-suite.conf ]
-[ -z "$(dkms status -m nvidia-open-suite -v 2.1.0+nvidia."$DRIVER")" ]
+[ -z "$(dkms status -m nvidia-open-suite -v "$SUITE_VERSION")" ]
 apt-get --yes purge nvidia-open-suite-dkms > "$OUT/purge.log" 2>&1
 [ ! -e /etc/modprobe.d/nvidia-open-suite.conf ]
 cp /work/dkms-calls "$OUT/dkms-calls.log"
