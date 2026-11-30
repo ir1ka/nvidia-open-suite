@@ -20,7 +20,7 @@
 
 其他版本直接拒绝。新增版本需要在 `patch-sets.json` 中提供已审阅的补丁集并适配源码检查，不能仅添加版本号。DKMS 对内核更新的自动构建不代表支持新的 NVIDIA 驱动版本。
 
-Suite 与 NVIDIA 分别编号。DKMS 版本为 `2.2.0+nvidia.610.43.02`，通用 deb 版本以 `1:2.2.0+nvidia.610.43.02` 开头，包含打包修订号，以及由 `version.mk` 与有序补丁内容生成的构建标识，在 Debian 与 Ubuntu 上完全相同。Debian epoch `1:` 用于保证从旧的 NVIDIA 版本优先编号方式正常升级，不属于 Suite 版本或归档文件名。原驱动提供者的版本依赖使用固化的 NVIDIA 发行版包版本。
+Suite 与 NVIDIA 分别编号。DKMS 版本为 `2.2.0+nvidia.610.43.02`。正式发布构建使用 `1:2.2.0+nvidia.610.43.02.pkg<修订号>-<修订号>`；本地构建在 Debian revision 前追加 `.local.<source_identity 前 12 位十六进制>`，该标识由 `version.mk` 与有序补丁内容生成。两种形式在 Debian 与 Ubuntu 上完全相同。Debian epoch `1:` 用于保证从旧的 NVIDIA 版本优先编号方式正常升级，不属于 Suite 版本或归档文件名。原驱动提供者的版本依赖使用固化的 NVIDIA 发行版包版本。
 
 面向 Debian/Ubuntu amd64 和由包管理器/DKMS 管理的 NVIDIA open 驱动；PF BAR Recover、PCI ACS Scope 均不是安装依赖。
 
@@ -52,6 +52,13 @@ sudo apt install /var/tmp/nvidia-suite-build-01/packages/nvidia-open-suite-dkms_
   --work /var/tmp/nvidia-suite-build-620.70.06
 ./bin/nvidia-open-suite prepare --driver-version 620.70.10 \
   --work /var/tmp/nvidia-suite-build-620.70.10
+```
+
+正式发布构建加 `--release`，deb 版本中不再带本地构建标识：
+
+```bash
+./bin/nvidia-open-suite prepare --driver-version 610.43.02 --release \
+  --work /var/tmp/nvidia-suite-release-610
 ```
 
 每次构建生成一个同时适用于 Debian 与 Ubuntu 的通用 deb。`supported-drivers.json` 固化了 NVIDIA CUDA 仓库中每个受支持驱动与发行版组合（`debian13` 与 `ubuntu2404`）的官方包名和精确版本：

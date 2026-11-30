@@ -21,6 +21,7 @@ def p2p_app():
 def make_package(a,install=False):
     import source,package
     plan=source.build_plan(a.driver_version,a.kernel,require_installed=install)
+    plan['release']=bool(getattr(a,'release',False))
     work=a.work.resolve()
     if work==Path('/')or any(work==Path(x)or Path(x)in work.parents for x in ('/etc','/usr','/lib','/boot','/sys','/proc','/dev','/var/lib/dkms')):raise ValueError('Use a separate non-system work directory')
     provider_source=Path(plan['provider']['source']).resolve()
@@ -39,7 +40,7 @@ def make_package(a,install=False):
 def main():
     parser=argparse.ArgumentParser(description=__doc__);sub=parser.add_subparsers(dest='action',required=True)
     for action in ('prepare','install'):
-        p=sub.add_parser(action);p.add_argument('--work',type=Path,required=True);p.add_argument('--source',type=Path);p.add_argument('--archive',type=Path);p.add_argument('--kernel',help='Installed original DKMS ABI to inspect; defaults to running kernel');p.add_argument('--driver-version',help='Explicit supported NVIDIA version; provider/firmware metadata is pinned in supported-drivers.json')
+        p=sub.add_parser(action);p.add_argument('--work',type=Path,required=True);p.add_argument('--source',type=Path);p.add_argument('--archive',type=Path);p.add_argument('--kernel',help='Installed original DKMS ABI to inspect; defaults to running kernel');p.add_argument('--driver-version',help='Explicit supported NVIDIA version; provider/firmware metadata is pinned in supported-drivers.json');p.add_argument('--release',action='store_true',help='Use the release deb version without the .local build identity')
     sub.add_parser('status')
     a=parser.parse_args()
     if a.action in ('prepare','install'):make_package(a,a.action=='install');return 0
