@@ -19,7 +19,7 @@ The machine-readable allowlist is [`supported-drivers.json`](supported-drivers.j
 
 Other NVIDIA versions are rejected. Adding a row requires a matching reviewed patch set in `patch-sets.json` and adapted source checks, not merely adding a version string. Kernel updates handled by DKMS do not add support for new NVIDIA driver versions.
 
-Suite and NVIDIA versions are separate. DKMS identifies this build as `2.1.0+nvidia.610.43.02`; deb versions start with `1:2.1.0+nvidia.610.43.02`. The Debian epoch `1:` ensures upgrades from the old NVIDIA-version-first package scheme; it is not part of the Suite version or archive filename. Versioned stock-provider dependencies still use the NVIDIA distribution package version.
+Suite and NVIDIA versions are separate. DKMS identifies this build as `2.1.0+nvidia.610.43.02`; deb versions start with `1:2.1.0+nvidia.610.43.02` and include the target distribution (`.debian` or `.ubuntu`) before the revision, so the two provider variants have distinct filenames and versions. The Debian epoch `1:` ensures upgrades from the old NVIDIA-version-first package scheme; it is not part of the Suite version or archive filename. Versioned stock-provider dependencies still use the NVIDIA distribution package version.
 
 For Debian/Ubuntu amd64 systems using a package-managed NVIDIA open DKMS driver. PF BAR Recover and PCI ACS Scope are independent projects and are not dependencies.
 

@@ -192,7 +192,7 @@ def build(source,output,provides_versions=None,firmware_package=None,distro=None
     if tree_files(source)!=meta['prepared_files']:raise ValueError('Prepared source changed since validation')
     suite_version=RELEASE+'+nvidia.'+driver
     # Revision precedes the source hash, so source changes cannot downgrade APT.
-    version='1:'+suite_version+'.pkg'+str(META['package_revision'])+'.local.'+meta['original_tree_sha256'][:12]+'-'+str(META['package_revision'])
+    version='1:'+suite_version+'.pkg'+str(META['package_revision'])+'.local.'+meta['original_tree_sha256'][:12]+'.'+distro+'-'+str(META['package_revision'])
     versions,firmware_package=target_metadata(
         [name+"="+value for name,value in (provides_versions or {}).items()],firmware_package,driver=driver,distro=distro)
     firmware=firmware_dependency(firmware_package,driver,distro)
