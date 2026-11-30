@@ -7,7 +7,7 @@ set -euo pipefail
 : "${DEB_PATH:?}"; : "${TOOLS_PATH:?}"; : "${OUT:=/out}"
 DRIVER=${DRIVER:-610.43.02}
 DISTRO=${DISTRO:-debian}
-SUITE_VERSION=$(dpkg-deb -f "$DEB_PATH" Version | sed -E 's/^[0-9]+://; s/\.pkg[0-9]+\.local\..*-[0-9]+$//')
+SUITE_VERSION=$(dpkg-deb -f "$DEB_PATH" Version | sed -E 's/^[0-9]+://; s/\.pkg[0-9]+(?:\.[A-Za-z0-9]+)*-[0-9]+$//')
 [ -n "$SUITE_VERSION" ]
 case "$DISTRO" in
  debian) PROVIDER=nvidia-kernel-open-dkms; PROVIDER_VERSION=$DRIVER-1; FIRMWARE=firmware-nvidia-gsp; FIRMWARE_VERSION=$DRIVER-1;;

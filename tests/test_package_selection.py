@@ -75,14 +75,14 @@ class PinnedProviders(unittest.TestCase):
    (root/'supported-drivers.json').write_text(json.dumps(data))
    with self.assertRaisesRegex(ValueError,'does not match'):package.provided_packages('610.43.02',root=root)
  def test_release_version_omits_local_identity(self):
-  identity='a'*64;revision=str(package.META['package_revision']);suite='2.2.0+nvidia.610.43.02'
+  identity='a'*64;revision=str(package.META['package_revision']);suite='2.2.1+nvidia.610.43.02'
   local=package.deb_version(suite,identity,release=False);release=package.deb_version(suite,identity,release=True)
   self.assertEqual(release,'1:'+suite+'.pkg'+revision+'-'+revision)
   self.assertIn('.local.'+identity[:12]+'-'+revision,local)
   self.assertNotIn('.local.',release)
   subprocess.run(['dpkg','--compare-versions',release,'lt',local],check=True)
  def test_local_version_still_requires_identity(self):
-  with self.assertRaisesRegex(ValueError,'source_identity'):package.deb_version('2.2.0+nvidia.610.43.02')
+  with self.assertRaisesRegex(ValueError,'source_identity'):package.deb_version('2.2.1+nvidia.610.43.02')
  def test_explicit_cli_never_queries_host_packages(self):
   loader=importlib.machinery.SourceFileLoader('selection_cli',str(ROOT/'bin/nvidia-open-suite'));spec=importlib.util.spec_from_loader(loader.name,loader);cli=importlib.util.module_from_spec(spec);loader.exec_module(cli)
   with tempfile.TemporaryDirectory()as tmp:
