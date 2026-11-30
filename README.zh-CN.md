@@ -16,11 +16,11 @@
 | 620.70.06 | 2.1.0 | 支持；仅 full 与 dynamic BAR1（CMP 解锁仍限 610.43.02） | Debian 13 与 Ubuntu 24.04 打包及真实 DKMS 构建；Ubuntu 24.04 提供者替换及 A100 full BAR1 实机 |
 | 620.70.10 | 2.1.0 | 支持；仅 full 与 dynamic BAR1（CMP 解锁仍限 610.43.02） | Debian 13 与 Ubuntu 24.04 打包及真实 DKMS 构建；上游补丁级更新，未重跑 A100 实机 |
 
-`supported-drivers.json` 是驱动白名单与元数据的唯一来源，统一维护版本键、默认选择、源码时间戳和默认发行版修订号。补丁顺序、逐补丁 SHA256、CMP 是否可用以及源码检查项由 [`patch-sets.json`](patch-sets.json) 按驱动版本选择。准备阶段据此生成 DKMS 配置及模块检查脚本，CMP 适配器和打包器共享相同元数据。`manifest.json` 仅保留 Suite 与 CMP 的完整性信息，不再重复定义 NVIDIA 版本；第三方上游文件保持原样。
+`supported-drivers.json` 是驱动白名单与元数据的唯一来源，统一维护版本键、默认选择、源码时间戳，以及固化的提供者/固件包名。补丁顺序、逐补丁 SHA256、CMP 是否可用以及源码检查项由 [`patch-sets.json`](patch-sets.json) 按驱动版本选择。准备阶段据此生成 DKMS 配置及模块检查脚本，CMP 适配器和打包器共享相同元数据。`manifest.json` 仅保留 Suite 与 CMP 的完整性信息，不再重复定义 NVIDIA 版本；第三方上游文件保持原样。
 
 其他版本直接拒绝。新增版本需要在 `patch-sets.json` 中提供已审阅的补丁集并适配源码检查，不能仅添加版本号。DKMS 对内核更新的自动构建不代表支持新的 NVIDIA 驱动版本。
 
-Suite 与 NVIDIA 分别编号。DKMS 版本为 `2.1.0+nvidia.610.43.02`，通用 deb 版本以 `1:2.1.0+nvidia.610.43.02` 开头，包含打包修订号和源码哈希，在 Debian 与 Ubuntu 上完全相同。Debian epoch `1:` 用于保证从旧的 NVIDIA 版本优先编号方式正常升级，不属于 Suite 版本或归档文件名。原驱动提供者的版本依赖使用固化的 NVIDIA 发行版包版本。
+Suite 与 NVIDIA 分别编号。DKMS 版本为 `2.1.0+nvidia.610.43.02`，通用 deb 版本以 `1:2.1.0+nvidia.610.43.02` 开头，包含打包修订号，以及由 `version.mk` 与有序补丁内容生成的构建标识，在 Debian 与 Ubuntu 上完全相同。Debian epoch `1:` 用于保证从旧的 NVIDIA 版本优先编号方式正常升级，不属于 Suite 版本或归档文件名。原驱动提供者的版本依赖使用固化的 NVIDIA 发行版包版本。
 
 面向 Debian/Ubuntu amd64 和由包管理器/DKMS 管理的 NVIDIA open 驱动；PF BAR Recover、PCI ACS Scope 均不是安装依赖。
 
@@ -72,7 +72,7 @@ Suite Git 仓库和发行源码归档仅包含集成代码、补丁和固定版�
 
 离线或外部修改过的源码归档可通过 `--archive /path/to/source.tar.gz` 提供，不要求与原始归档 SHA256 相同。归档顶层目录仍须为 `open-gpu-kernel-modules-<版本>`。也可使用 `--source /path/to/source` 提供完整且版本受支持的本地源码；两种选项互斥。
 
-不再把 NVIDIA 原文件或执行 CMP 补丁后的文件与固定 SHA256 比较；已移除旧的上游文件哈希清单遍历和原始源码校验代码，不保留备用开关。仍保留版本白名单、安全解压、补丁应用和源码功能检查。已有补丁若冲突或重复应用，会明确报错，不再根据文件哈希自动跳过。Suite 补丁完整性及构建快照检查保留：哈希用于标识用户提供的源码，并检测准备过程中或验证后的变动，不要求源码等同于原始上游文件。
+不再把 NVIDIA 原文件或执行 CMP 补丁后的文件与固定 SHA256 比较；用户提供的源码树默认视为正确，出错时正常报错退出。旧的上游文件清单、整树哈希和准备后的重新比对均已移除，不保留备用开关。仍保留版本白名单、安全解压、补丁应用和源码功能检查。已有补丁若冲突或重复应用，会明确报错，不再根据文件哈希自动跳过。Suite 完整性检查保留：`driver_registry_sha256`、`suite_manifest_sha256` 与 `patch_sets_sha256` 在打包前发现过期的 Suite 数据，`source_identity` 则对 `version.mk` 与有序补丁内容取哈希，为每次构建提供可复现的标识。由于提供的源码树默认视为正确，其本地内容改动不会计入 deb 版本号；构建标识仅覆盖 `version.mk` 与补丁。
 
 不再维护必需源码文件清单。确认版本受支持后，准备阶段直接尝试打补丁；失败时提示源码结构或版本不匹配、补丁冲突或可能含预编译 RM，并保留补丁工具输出。这是可能原因提示，不会把所有失败都判定为预编译二进制；补丁成功也不代表后续编译必然成功。
 
