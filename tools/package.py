@@ -19,6 +19,18 @@ TOOLS = 'nvidia-open-suite-tools'
 DISTRIBUTIONS = ('debian', 'ubuntu')
 
 
+def deb_version(suite_version, identity=None, release=False):
+    """Release builds omit the local-only build identity from the deb version."""
+    revision = str(META['package_revision'])
+    # The revision segment precedes the identity so rebuilds cannot downgrade APT.
+    base = '1:' + suite_version + '.pkg' + revision
+    if release:
+        return base + '-' + revision
+    if not identity:
+        raise ValueError('Prepared source lacks source_identity; prepare source again')
+    return base + '.local.' + identity[:12] + '-' + revision
+
+
 def provider_table(root=None):
     data = driver_registry.registry(root)
     defaults = driver_registry.packaging_defaults(root)
@@ -145,15 +157,10 @@ def build(source, output):
     if meta.get('patch_sets_sha256') != digest(ROOT / 'patch-sets.json'):
         raise ValueError('Prepared patch set changed; prepare source again')
     identity = meta.get('source_identity')
-    if not identity:
-        raise ValueError('Prepared source lacks source_identity; prepare source again')
+    release = bool(meta.get('detected_install', {}).get('release', False))
 
     suite_version = RELEASE + '+nvidia.' + driver
-    # Revision precedes the build identity, so rebuilds cannot downgrade APT.
-    version = (
-        '1:' + suite_version + '.pkg' + str(META['package_revision']) +
-        '.local.' + identity[:12] + '-' + str(META['package_revision'])
-    )
+    version = deb_version(suite_version, identity, release)
     versions = provided_packages(driver)
     firmware = firmware_dependency(driver)
     epoch = int(driver_registry.profile(driver, root=ROOT)['source']['source_date_epoch'])
