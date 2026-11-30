@@ -20,28 +20,30 @@ def p2p_app():
 
 def make_package(a,install=False):
     import source,package
+    distro=package.distribution(getattr(a,'distribution','auto'))
     plan=source.build_plan(a.driver_version,a.kernel,require_installed=install)
-    versions,firmware=package.target_metadata(a.provide_version,getattr(a,'firmware_package',None),detect=plan['mode']=='installed-driver',driver=plan['driver_version'])
+    versions,firmware=package.target_metadata(a.provide_version,getattr(a,'firmware_package',None),detect=plan['mode']=='installed-driver',driver=plan['driver_version'],distro=distro,source=plan['provider']['source'])
     work=a.work.resolve()
     if work==Path('/')or any(work==Path(x)or Path(x)in work.parents for x in ('/etc','/usr','/lib','/boot','/sys','/proc','/dev','/var/lib/dkms')):raise ValueError('Use a separate non-system work directory')
     provider_source=Path(plan['provider']['source']).resolve()
     if provider_source==work or provider_source in work.parents:raise ValueError('Work directory must be outside original DKMS source')
     if install and os.geteuid()!=0:raise ValueError('install requires sudo')
+    if install and distro!=package.host_distribution():raise ValueError('install requires a package built for the running distribution')
     work.mkdir(parents=True,mode=0o700,exist_ok=False)
     (work/'detected-install.json').write_text(json.dumps(plan,indent=2)+'\n')
     prepared=source.prepare(plan,work,a.source,a.archive)
-    deb=package.build(prepared,work/'packages',versions,firmware_package=firmware)
+    deb=package.build(prepared,work/'packages',versions,firmware_package=firmware,distro=distro)
     result=dict(plan=plan,prepared_source=str(prepared),package=str(deb),sha256=hashlib.sha256(deb.read_bytes()).hexdigest(),packages=[str(p)for p in sorted(deb.parent.glob('nvidia-open-suite-*.deb'))])
     (work/'result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result,indent=2),flush=True)
     if install:
         from install import install as install_package
-        install_package(deb,plan,work)
+        install_package(deb,plan,work,distro=distro)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);sub=parser.add_subparsers(dest='action',required=True)
     for action in ('prepare','install'):
-        p=sub.add_parser(action);p.add_argument('--work',type=Path,required=True);p.add_argument('--source',type=Path);p.add_argument('--archive',type=Path);p.add_argument('--kernel',help='Installed original DKMS ABI to inspect; defaults to running kernel');p.add_argument('--driver-version',help='Explicit adapted NVIDIA version; prepare does not require host NVIDIA/DKMS detection');p.add_argument('--provide-version',action='append',default=[],metavar='PACKAGE=VERSION',help='Full target nvidia-kernel-open-dkms version, including epoch; defaults to installed package')
-        p.add_argument('--firmware-package',metavar='PACKAGE=VERSION',help='Full target firmware PACKAGE=VERSION; defaults to installed firmware-nvidia-gsp independently')
+        p=sub.add_parser(action);p.add_argument('--work',type=Path,required=True);p.add_argument('--source',type=Path);p.add_argument('--archive',type=Path);p.add_argument('--kernel',help='Installed original DKMS ABI to inspect; defaults to running kernel');p.add_argument('--driver-version',help='Explicit adapted NVIDIA version; prepare does not require host NVIDIA/DKMS detection');p.add_argument('--distribution',choices=('auto','debian','ubuntu'),default='auto',help='Target distribution provider/firmware names; auto uses /etc/os-release');p.add_argument('--provide-version',action='append',default=[],metavar='PACKAGE=VERSION',help='Full target open-provider version, including epoch; defaults to the installed provider')
+        p.add_argument('--firmware-package',metavar='PACKAGE=VERSION',help='Full target firmware PACKAGE=VERSION; defaults to the installed firmware package')
     sub.add_parser('status')
     a=parser.parse_args()
     if a.action in ('prepare','install'):make_package(a,a.action=='install');return 0

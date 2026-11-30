@@ -5,7 +5,7 @@ from pathlib import Path
 from source import DRIVER,dkms_records
 INSTALL_LOCK=Path('/run/lock/nvidia-open-suite-install.lock')
 MODULES_ROOT=Path('/lib/modules')
-from package import conflicts
+from package import conflicts,distribution,source_packages
 
 def run(args,**kw):return subprocess.run(list(map(str,args)),check=True,**kw)
 def packages(package_conflicts=None):
@@ -17,12 +17,13 @@ def packages(package_conflicts=None):
 
 def provider_keys(records):return {(r['module'],r['version'])for r in records}
 
-def install(deb,plan,work):
+def install(deb,plan,work,distro=None):
     if os.geteuid()!=0:raise ValueError('install requires root; prepare is non-system-mutating')
     with INSTALL_LOCK.open('a')as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        distro=distribution(distro)
         driver=plan.get('driver_version',DRIVER)
-        conflict_names=conflicts(driver)
+        conflict_names=conflicts(driver,distro)
         original=plan['provider'];key=(original['module'],original['version'])
         before=dkms_records(subprocess.check_output(['dkms','status'],text=True))
         expected={(r['module'],r['version'],r['kernel'],r['arch'],r['state'])for r in plan['nvidia_records']}
@@ -39,8 +40,7 @@ def install(deb,plan,work):
         installed_packages=packages(conflict_names)
         owned=subprocess.run(['dpkg-query','-S',str(Path(original['source'])/'dkms.conf')],capture_output=True,text=True)
         owners={name.strip().split(':')[0]for name in owned.stdout.split(': ',1)[0].split(',')}if owned.returncode==0 else set()
-        source_package='nvidia-kernel-source-'+driver.split('.')[0]
-        source_only={source_package,source_package+'-open'}
+        source_only=set(source_packages(driver,distro))
         unknown=owners-set(conflict_names)-source_only-{'nvidia-open-suite-dkms'}
         if unknown:raise ValueError('Unadapted original source package owner; review takeover before proceeding: '+', '.join(sorted(unknown)))
 

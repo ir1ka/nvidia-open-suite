@@ -1,36 +1,52 @@
 #!/usr/bin/env python3
 """Read-only delivery checks for the split debhelper packages."""
-import io,subprocess,sys,tarfile
+import io,re,subprocess,sys,tarfile
 from pathlib import Path
 
 def archive(path,flag):
     return tarfile.open(fileobj=io.BytesIO(subprocess.check_output(['dpkg-deb',flag,str(path)])))
 
-main,tools=map(Path,sys.argv[1:])
+main,tools=map(Path,sys.argv[1:3])
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+from source import RELEASE,patch_set
+import package
+
+control=subprocess.check_output(['dpkg-deb','-f',str(main)],text=True)
+driver=re.search(r'^Description: NVIDIA open ([0-9]+\.[0-9.]+)',control,re.M)[1]
+if len(sys.argv)>3:
+    distro=sys.argv[3]
+else:
+    distro=re.search(r'DKMS source for (debian|ubuntu)',control)[1]
+cmp=patch_set(driver).get('cmp',False)
+
 with archive(main,'--ctrl-tarfile')as t:
     post=t.extractfile('./postinst').read().decode();pre=t.extractfile('./prerm').read().decode()
     assert 'Automatically added by dh_dkms/'in post and 'common.postinst'in post
     assert 'Automatically added by dh_dkms/'in pre and 'dkms remove'in pre
-    assert 'nvidia-open-suite-gen2.service'in post
+    if cmp:assert 'nvidia-open-suite-gen2.service'in post
     assert 'deb-systemd-invoke start'not in post
     preinst=t.extractfile('./preinst').read().decode();assert 'project payload ownership guard'in preinst
     assert '--force'not in post and 'nvidia-open-suite refresh'not in post
     assert '/etc/modprobe.d/nvidia-open-suite.conf'in t.extractfile('./conffiles').read().decode()
 with archive(main,'--fsys-tarfile')as t:
     files=[m.name for m in t if m.isfile()]
-    assert all(p.startswith(('./usr/src/','./usr/share/doc/','./etc/modprobe.d/','./usr/lib/nvidia-open-suite/','./usr/lib/systemd/system/'))for p in files)
+    allowed=('./usr/src/','./usr/share/doc/','./etc/modprobe.d/','./usr/lib/nvidia-open-suite/','./usr/lib/systemd/system/')
+    assert all(p.startswith(allowed)for p in files)
     assert not any('/toolkit/'in p or '/tests/hardware/'in p for p in files)
-    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-    from gen2_deployment import script
-    assert t.extractfile('./usr/lib/nvidia-open-suite/gen2-hammer').read()==script().encode()
+    if cmp:
+        from gen2_deployment import script
+        assert t.extractfile('./usr/lib/nvidia-open-suite/gen2-hammer').read()==script().encode()
+    else:
+        assert not any('/gen2-hammer'in p for p in files)
     assert not any('/initramfs-tools/'in p or '/initramfs-runtime'in p for p in files)
-from source import VERSION
-assert subprocess.check_output(['dpkg-deb','-f',str(main),'Version'],text=True).strip().startswith('1:'+VERSION+'.')
-control=subprocess.check_output(['dpkg-deb','-f',str(main)],text=True)
-assert 'dkms (>='in control and 'firmware-nvidia-gsp (= 610.43.02-1)'in control
-assert '\nProvides: nvidia-kernel-open-dkms (= 610.43.02-1)\n'in control
-assert '\nReplaces: nvidia-kernel-open-dkms\n'in control
+assert subprocess.check_output(['dpkg-deb','-f',str(main),'Version'],text=True).strip().startswith('1:'+RELEASE+'+nvidia.'+driver+'.')
+assert 'dkms (>='in control
+provides=re.search(r'^Provides: (.+)$',control,re.M)[1]
+provided={item.split(' (= ')[0].strip()for item in provides.split(', ')}
+assert provided and provided<=set(package.open_providers(driver,distro)),(provided,distro)
+assert re.search(r'^Replaces: '+re.escape(', '.join(provided))+r'$',control,re.M)
 deps=next(l for l in control.splitlines()if l.startswith('Depends:'))
+assert any(name+' (= 'in deps for name in package.firmware_candidates(driver,distro)),deps
 assert 'liblzma5'not in deps and 'libzstd1'not in deps and 'findutils'not in deps
 with archive(tools,'--fsys-tarfile')as t:
     names=t.getnames()
@@ -41,8 +57,9 @@ with archive(tools,'--fsys-tarfile')as t:
     assert not any(p.startswith('./usr/src/')or '/initramfs-tools/hooks/'in p for p in names)
 with archive(tools,'--ctrl-tarfile')as t:
     assert './postinst'not in t.getnames() and './prerm'not in t.getnames()
-control=subprocess.check_output(['dpkg-deb','-f',str(tools)],text=True)
-deps=next(x for x in control.splitlines()if x.startswith('Depends:'))
-assert 'firmware-nvidia-gsp'not in deps and 'nvidia-open-suite-dkms'not in deps
-assert 'Suggests: nvidia-open-suite-dkms'in control
-print('PASS: split payloads, generated dh_dkms scripts/dependency, conffile and optional tools relationship')
+tools_control=subprocess.check_output(['dpkg-deb','-f',str(tools)],text=True)
+tools_deps=next(x for x in tools_control.splitlines()if x.startswith('Depends:'))
+assert not any(name in tools_deps for name in package.firmware_candidates(driver,distro))
+assert 'nvidia-open-suite-dkms'not in tools_deps
+assert 'Suggests: nvidia-open-suite-dkms'in tools_control
+print('PASS: split payloads, generated dh_dkms scripts/dependency, distribution provider and conffile relationships ('+distro+', '+driver+')')

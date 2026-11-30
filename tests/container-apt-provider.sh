@@ -1,5 +1,7 @@
 #!/bin/bash
 # Disposable container only. Real APT/dpkg; fixture DKMS, no actual module build/load.
+# Debian provider fixtures (nvidia-kernel-open-dkms/firmware-nvidia-gsp); the Ubuntu
+# provider mapping is covered by tests/test_package_selection.py and check_debs.py.
 # /boot and /lib/modules must be container tmpfs, never host mounts.
 set -euo pipefail
 : "${DEB_PATH:?}"; : "${TOOLS_PATH:?}"; : "${OUT:=/out}"

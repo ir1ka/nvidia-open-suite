@@ -79,5 +79,6 @@
     "commit": "8edb5f6c36f39a45cb6df0b8ac19bd42ece80235",
     "scope": "allocation-relative encoder/call-site approach; window manager and guards rewritten"
   },
-  "modprobe_nocmp_sha256": "454f33a4d54af662f72022c4b771a969823bb8d33b0b15d34e12dd308b4316de"
+  "modprobe_nocmp_sha256": "454f33a4d54af662f72022c4b771a969823bb8d33b0b15d34e12dd308b4316de",
+  "distributions_sha256": "f2724c96dd663bb39367f40b8d0b5f23a1cd289aee8f3bd6f7bc72db3862921d"
 }

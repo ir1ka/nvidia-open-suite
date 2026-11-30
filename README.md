@@ -2,7 +2,7 @@
 
 **English** | [Chinese](README.zh-CN.md)
 
-**Distribution validation:** Suite packaging is validated on Debian 13. The 610.43.02 profile was validated on Debian 13; the 620.70.06 full-BAR1 path was validated on Ubuntu 24.04 (kernel 6.8.0-124-generic) with A100.
+**Distribution validation:** Suite packaging is validated on Debian 13, and the Ubuntu provider mapping is validated with the 620.70.06 driver on Ubuntu 24.04 (kernel 6.8.0-124-generic), where the APT transaction replaces `nvidia-dkms-open` and preserves `nvidia-driver-open`. The 620.70.06 full-BAR1 path was validated on that A100 host.
 
 CMP unlocking and PCIe P2P integration for NVIDIA open drivers. Suite is maintained on `main` with its own version (**2.1.0**); future release tags use `v<suite-version>`. Historical driver-baseline branches and tags remain available as archives, not parallel development branches.
 
@@ -13,7 +13,7 @@ The machine-readable allowlist is [`supported-drivers.json`](supported-drivers.j
 | NVIDIA open version | Suite version | Status | Distribution validation |
 | --- | --- | --- | --- |
 | 610.43.02 | 2.1.0 | Supported; RTX 30/40 dynamic small BAR1 remains preview | Debian 13 only |
-| 620.70.06 | 2.1.0 | Supported; full and dynamic BAR1 only (CMP unlock remains 610.43.02-only) | Debian 13 packaging; A100 full BAR1 on Ubuntu 24.04 |
+| 620.70.06 | 2.1.0 | Supported; full and dynamic BAR1 only (CMP unlock remains 610.43.02-only) | Debian 13 packaging; Ubuntu 24.04 provider replacement and A100 full BAR1 |
 
 `supported-drivers.json` is the sole driver allowlist and metadata source: it owns the version key, default selection, source timestamp, and default distribution revision. Patch order, per-patch SHA256 values, CMP availability, and source checks are selected per driver from [`patch-sets.json`](patch-sets.json). Preparation renders DKMS and module-check templates from the selected profile; the CMP adapter and package builder use the same metadata. `manifest.json` retains Suite-wide and CMP integrity metadata, not a second NVIDIA version. Third-party upstream files remain unmodified.
 
@@ -42,16 +42,27 @@ Run from this repository. Prepare a DKMS package, then install it through APT to
 sudo apt install /var/tmp/nvidia-suite-build-01/packages/nvidia-open-suite-dkms_*.deb
 ```
 
-On a build host without the driver, specify the supported version explicitly:
+On a build host without the driver, specify the supported version and target distribution explicitly:
 
 ```sh
-./bin/nvidia-open-suite prepare --driver-version 610.43.02 \
+./bin/nvidia-open-suite prepare --driver-version 610.43.02 --distribution debian \
   --provide-version nvidia-kernel-open-dkms=610.43.02-1 \
   --firmware-package firmware-nvidia-gsp=610.43.02-1 \
   --work /var/tmp/nvidia-suite-build-02
 ```
 
-Use the same form with `--driver-version 620.70.06` for the full/dynamic-BAR1 profile; that profile does not apply cmpunlocker. Use each target package's full version, including its epoch and distribution revision. Default local preparation reads installed `nvidia-kernel-open-dkms` and `firmware-nvidia-gsp` independently with `dpkg-query`; their versions need not be equal. An explicit override takes precedence. With `--driver-version` (cross-system preparation), both `--provide-version nvidia-kernel-open-dkms=VERSION` and `--firmware-package PACKAGE=VERSION` are required; build-host package metadata is not used. Missing original-package metadata (including after Suite has replaced it) requires an explicit override, rather than guessing a version.
+The Ubuntu targets use the same driver versions with the Ubuntu provider names:
+
+```sh
+./bin/nvidia-open-suite prepare --driver-version 620.70.06 --distribution ubuntu \
+  --provide-version nvidia-dkms-open=620.70.06-1ubuntu1 \
+  --firmware-package nvidia-firmware=620.70.06-1ubuntu1 \
+  --work /var/tmp/nvidia-suite-build-03
+```
+
+`--distribution debian|ubuntu|auto` selects the official provider and firmware package names; `auto` reads `/etc/os-release`. Debian uses `nvidia-kernel-open-dkms` and `firmware-nvidia-gsp`. Ubuntu accepts `nvidia-dkms-open` (NVIDIA CUDA repository packaging, e.g. `620.70.06-1ubuntu1`) or `nvidia-dkms-<major>-open` (Ubuntu archive), with `nvidia-firmware` or `nvidia-firmware-<major>-<driver>`. Use each target package's full version, including its epoch and distribution revision. The versioned `Provides` must equal the target distribution's own official package version, and the names and versions differ between Debian and Ubuntu; therefore each distribution needs its own deb (publish them in separate repositories). Cross-system builds require explicit `--provide-version PACKAGE=VERSION` and `--firmware-package PACKAGE=VERSION`; build-host package metadata is not used.
+
+Without explicit overrides, local preparation resolves the installed provider from `dpkg-query -S /usr/src/nvidia-<driver>/header-presence-tests.mk` and reads the firmware package independently with `dpkg-query`; their versions need not be equal. On Ubuntu archive systems that source owner is `nvidia-kernel-source-<major>-open`, which maps to the `nvidia-dkms-<major>-open` DKMS provider. Missing original-package metadata (including after Suite has replaced it) requires an explicit override, rather than guessing a version.
 
 ### Driver source acquisition
 
@@ -78,7 +89,7 @@ The generated **DKMS deb necessarily includes the downloaded and patched driver 
 
 The main package has no enable/disable, boot, or p2p management commands and no custom initramfs hook. `/etc/modprobe.d/nvidia-open-suite.conf` contains the default P2P policy and is a dpkg conffile, preserving administrator changes on upgrades. Installation does not hot-reload the running driver. Module loading and inclusion in initramfs follow the distribution's existing mechanisms. After configuration changes, update initramfs as appropriate with `sudo update-initramfs -u -k all` and load the new driver during a maintenance window.
 
-Versioned `Provides: nvidia-kernel-open-dkms (= 610.43.02-1)` can satisfy exact distribution-version dependencies; upstream version `610.43.02` alone is not equivalent. `Conflicts` prevents simultaneous provider installation, and `Replaces` declares file replacement. APT performs the transaction. These declarations do not remove manually registered DKMS trees. Ownership checks reject unmanaged conflicting files or source trees; administrators must review such installations before migration.
+Versioned `Provides` can satisfy exact distribution-version dependencies; upstream version `610.43.02` alone is not equivalent. The provided name is the target distribution's own open-provider package: `nvidia-kernel-open-dkms (= 610.43.02-1)` on Debian, or `nvidia-dkms-open` / `nvidia-dkms-<major>-open` on Ubuntu. `Conflicts` prevents simultaneous provider installation, and `Replaces` declares replacement of the same package. APT performs the transaction. These declarations do not remove manually registered DKMS trees. Ownership checks reject unmanaged conflicting files or source trees; administrators must review such installations before migration.
 
 An optional installation entry point combines preparation and APT installation:
 
@@ -86,7 +97,7 @@ An optional installation entry point combines preparation and APT installation:
 sudo ./bin/nvidia-open-suite install --work /var/tmp/nvidia-suite-install-01
 ```
 
-It verifies the installed package-managed open DKMS provider and does not remove manual registrations or implement a separate source rollback. `install --driver-version` does not bypass host checks. `--kernel` selects the installed original DKMS ABI to inspect; it does not constrain the generated DKMS package to a runtime kernel and is not accepted by explicit-version preparation.
+It verifies the installed package-managed open DKMS provider and does not remove manual registrations or implement a separate source rollback. `install --driver-version` does not bypass host checks. `install` also refuses a package built for a `--distribution` other than the running host. `--kernel` selects the installed original DKMS ABI to inspect; it does not constrain the generated DKMS package to a runtime kernel and is not accepted by explicit-version preparation.
 
 Suite does not reboot or hot-reload NVIDIA during installation. Original provider maintainer scripts still perform their own package operations. CMP changes take effect during subsequent initialization of matching GPUs. Normal loading is handled by udev/the operating system; Suite does not wrap udev or preload NVIDIA.
 
@@ -133,7 +144,7 @@ sudo apt install ./nvidia-open-suite-dkms_*.deb
 sudo apt install ./nvidia-open-suite-tools_*.deb
 ```
 
-Packaging uses debhelper compatibility level 13, `dh_dkms`, and standard DKMS maintainer scripts. GSP firmware has its own exact version dependency; it is never inferred from the DKMS version. The only `Provides` is the versioned `nvidia-kernel-open-dkms` replacement; unsupported distribution aliases and the unused `nvidia-kernel-VERSION` capability are not advertised. `Replaces` names only `nvidia-kernel-open-dkms`. `Conflicts` additionally blocks proprietary/alternative NVIDIA DKMS providers and legacy BAR1 P2P packages because they install the same kernel module names; it does not claim to provide or replace those packages. The tools package retains versioned `Breaks`/`Replaces` for files moved out of older Suite main packages. Kernel selection and signing use system DKMS.
+Packaging uses debhelper compatibility level 13, `dh_dkms`, and standard DKMS maintainer scripts. GSP firmware has its own exact version dependency; it is never inferred from the DKMS version. `Provides` advertises only the selected distribution's versioned open-provider replacement (`nvidia-kernel-open-dkms` on Debian; `nvidia-dkms-open` or `nvidia-dkms-<major>-open` on Ubuntu); unsupported aliases and the unused `nvidia-kernel-VERSION` capability are not advertised. `Replaces` names only that provider. `Conflicts` additionally blocks both distributions' proprietary/alternative NVIDIA DKMS providers and legacy BAR1 P2P packages because they install the same kernel module names; it does not claim to provide or replace those packages. The tools package retains versioned `Breaks`/`Replaces` for files moved out of older Suite main packages. Kernel selection and signing use system DKMS.
 
 ## Dynamic small BAR1 P2P (optional; RTX 30/40 preview)
 
@@ -180,7 +191,7 @@ DKMS attempts automatic rebuilds after kernel updates. Missing headers, incompat
 - `make check`: unprivileged unit and source-copy checks, including the installed toolkit layout.
 - `make check-source SOURCE=/path/to/prepared/source`: source-level fixtures; no driver loading.
 - `tests/container-dynamic-build.sh`: prepare packages and compile all five modules in a disposable container. Supply `TARGET_KERNEL`, `TARGET_HEADERS`, `SOURCE_ARCHIVE`, `PROVIDE_VERSION`, and `FIRMWARE_PACKAGE`; `DRIVER_VERSION` is optional and otherwise comes from the registry default. Mount the checkout at `/source`, an empty output directory at `/out`, and the target headers/build dependencies. No installation or GPU access is required.
-- `tests/check_debs.py DRIVER.deb TOOLS.deb`: inspect package payloads and maintainer scripts without installing them.
+- `tests/check_debs.py DRIVER.deb TOOLS.deb [debian|ubuntu]`: inspect package payloads, provider names, and maintainer scripts without installing them; the distribution is inferred from the package when omitted.
 - `tests/container-apt-provider.sh`: optional APT ownership/replacement regression with synthetic DKMS fixtures; disposable containers only. It is not part of ordinary source checks.
 - `make check-gen2`: Gen2 behavior tests using synthetic PCI paths; disposable root containers only.
 - `tests/hardware/`: explicit GPU tests requiring a separate maintenance window; never run by source/package checks.

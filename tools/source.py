@@ -144,7 +144,7 @@ def prepare(plan,work,source=None,archive=None):
         chain.append(path)
     checks={'nvidia_copying_sha256':ROOT/'licenses/NVIDIA-COPYING','suite_build_sha256':ROOT/'packaging/suite-build.sh',
             'dkms_conf_sha256':ROOT/'packaging/dkms.conf','check_modules_sha256':ROOT/'packaging/check-modules.sh',
-            'modprobe_nocmp_sha256':ROOT/'packaging/modprobe-nocmp.conf'}
+            'modprobe_nocmp_sha256':ROOT/'packaging/modprobe-nocmp.conf','distributions_sha256':ROOT/'packaging/distributions.json'}
     for key,path in checks.items():
         if digest(path)!=META[key]:raise ValueError('Suite input hash mismatch: '+key)
     if spec.get('cmp') and digest(ROOT/'patches/cmpunlocker-prepare-only.patch')!=META['cmp_prepare_only_sha256']:

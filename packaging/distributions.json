@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "distributions": {
+    "debian": {
+      "open_providers": ["nvidia-kernel-open-dkms"],
+      "native_providers": ["nvidia-kernel-dkms"],
+      "firmware": ["firmware-nvidia-gsp"],
+      "source_packages": ["nvidia-kernel-source-{major}", "nvidia-kernel-source-{major}-open"]
+    },
+    "ubuntu": {
+      "open_providers": ["nvidia-dkms-open", "nvidia-dkms-{major}-open"],
+      "native_providers": ["nvidia-dkms", "nvidia-dkms-{major}"],
+      "firmware": ["nvidia-firmware", "nvidia-firmware-{major}-{driver}"],
+      "source_packages": ["nvidia-kernel-source", "nvidia-kernel-source-{major}", "nvidia-kernel-source-{major}-open"]
+    }
+  }
+}
